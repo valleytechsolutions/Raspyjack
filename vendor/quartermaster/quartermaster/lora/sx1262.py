@@ -596,3 +596,230 @@ class Cap:
         if not self.cardputer or self.reserved:
             raise RadioError(ABSENT)
         return self.radio_class(self.rails, self.supply, self.spi, self.mux)
+
+
+AIO_SPI_DEVICE = Path("/dev/spidev1.0")
+AIO_PINS = {RESET: 25, BUSY: 24, IRQ: 26}
+TCXO_VOLTAGES = {1.6: 0, 1.7: 1, 1.8: 2, 2.2: 3, 2.4: 4, 2.7: 5, 3.0: 6, 3.3: 7}
+
+
+def _aio_setup_reason(enabled, wiring_ready, tcxo_voltage):
+    if enabled is not True:
+        return "AIO profile is not enabled"
+    if wiring_ready is not True:
+        return "AIO display wiring has not been confirmed"
+    if isinstance(tcxo_voltage, bool) or not isinstance(tcxo_voltage, (int, float)) or \
+            tcxo_voltage not in TCXO_VOLTAGES:
+        return "AIO TCXO voltage has not been confirmed"
+    return ""
+
+
+def _rp1_chip(gpiod, root):
+    """Read chip identities without claiming any lines; Pi 5 numbering varies by kernel."""
+    found, denied = [], False
+    for path in sorted(Path(root).glob("gpiochip*")):
+        if not path.name.removeprefix("gpiochip").isdigit():
+            continue
+        try:
+            chip = gpiod.Chip(str(path))
+        except PermissionError:
+            denied = True
+            continue
+        except OSError:
+            continue
+        try:
+            if hasattr(chip, "get_info"):
+                info = chip.get_info()
+                label, lines = info.label, info.num_lines
+            else:
+                label, lines = chip.label(), chip.num_lines()
+            if label == "pinctrl-rp1" and lines >= 28:
+                found.append(path)
+        finally:
+            chip.close()
+    if len(found) != 1:
+        raise RadioError(DENIED if not found and denied else ABSENT)
+    return found[0]
+
+
+class _AioGpio:
+    """Map the shared radio's logical lines to the HG HAT's RP1 lines."""
+
+    def __init__(self, gpiod, stack, root):
+        self.gpiod = gpiod
+        path = _rp1_chip(gpiod, root)
+        self.v2 = hasattr(gpiod, "request_lines")
+        if self.v2:
+            self.inputs = gpiod.LineSettings(direction=gpiod.line.Direction.INPUT)
+            self.lines = gpiod.request_lines(str(path), consumer="quartermaster-aio",
+                                             config={tuple(AIO_PINS.values()): self.inputs})
+            stack.callback(self.lines.release)
+        else:
+            chip = gpiod.Chip(str(path))
+            stack.callback(chip.close)
+            self.lines = {}
+            for logical, pin in AIO_PINS.items():
+                line = chip.get_line(pin)
+                line.request(consumer="quartermaster-aio", type=gpiod.LINE_REQ_DIR_IN)
+                stack.callback(line.release)
+                self.lines[logical] = line
+
+    def active(self, pin):
+        if self.v2:
+            return self.lines.get_value(AIO_PINS[pin]) == self.gpiod.line.Value.ACTIVE
+        return bool(self.lines[pin].get_value())
+
+    def pulse_reset(self, stack):
+        if self.v2:
+            gpiod = self.gpiod
+            self.lines.reconfigure_lines({AIO_PINS[RESET]: gpiod.LineSettings(
+                direction=gpiod.line.Direction.OUTPUT, output_value=gpiod.line.Value.INACTIVE)})
+            stack.callback(self.lines.reconfigure_lines, {AIO_PINS[RESET]: self.inputs})
+            time.sleep(0.002)
+            self.lines.set_value(AIO_PINS[RESET], gpiod.line.Value.ACTIVE)
+        else:
+            reset = self.lines[RESET]
+            reset.set_direction_output(0)
+            stack.callback(reset.set_direction_input)
+            time.sleep(0.002)
+            reset.set_value(1)
+
+
+class AioRadio(CapRadio):
+    """HG Raspberry Pi AIO HAT, receive only, after separate DIY wiring validation.
+
+    The vendor's meshtasticd configuration uses DIO2 for its RF switch and
+    DIO3_TCXO_VOLTAGE=true. Meshtastic explicitly maps that alias to 1.8 V in
+    PortduinoGlue.cpp (14bf6dc6fb5fb83df43c2b66dd7f7c5f031e87e4).
+    The profile passes that numeric voltage; this driver never guesses it.
+    No Cardputer supply, antenna expander, top-port mux or GPS line is accessed.
+    """
+
+    receive_only = True
+
+    def __init__(self, *, enabled=False, wiring_ready=False, tcxo_voltage=None, spi=AIO_SPI_DEVICE,
+                 gpio_root=Path("/dev")):
+        super().__init__(None, spi=spi)
+        self.enabled, self.wiring_ready, self.tcxo_voltage = enabled, wiring_ready, tcxo_voltage
+        self.gpio_root = Path(gpio_root)
+        self.setup_reason = _aio_setup_reason(enabled, wiring_ready, tcxo_voltage)
+        self.tcxo = bytes((TCXO_VOLTAGES[tcxo_voltage], 0, 1, 0x40)) if not self.setup_reason else None
+
+    def open(self, profile=None):
+        if self._resources is not None:
+            return self
+        if self.setup_reason or not self.spi_path.exists():
+            raise RadioError(ABSENT)
+        try:
+            import gpiod
+            import spidev
+        except ImportError:
+            raise RadioError(MISSING) from None
+        with ExitStack() as stack:
+            try:
+                self._gpio = _AioGpio(gpiod, stack, self.gpio_root)
+                spi = spidev.SpiDev()
+                stack.callback(spi.close)
+                spi.open(1, 0)
+                spi.mode, spi.max_speed_hz = 0, 1_000_000
+                self._spi, self._owner = spi, threading.get_ident()
+                self._gpio.pulse_reset(stack)
+                time.sleep(0.010)
+                self._wake(stack, profile)
+                self._resources = stack.pop_all()
+            except PermissionError:
+                raise RadioError(DENIED) from None
+            except OSError as exc:
+                raise RadioError(BUSY_ELSEWHERE if exc.errno == errno.EBUSY else ABSENT) from None
+        return self
+
+    def transmit(self, frame, profile, dbm, wait=None):
+        raise TxRefused("receive-only")
+
+    def _command(self, opcode, args=b"", read=0):
+        # Keep the backend receive-only even if a caller attempts the shared driver's TX path.
+        if opcode in TX_COMMANDS or (opcode == 0x0D and int.from_bytes(args[:2], "big") in TX_REGISTERS):
+            raise RadioError("Unsupported radio operation")
+        return super()._command(opcode, args, read)
+
+
+class AioCap:
+    """Explicit DIY AIO presence adapter; an ordinary Pi startup never probes its pins."""
+
+    cardputer = False
+    native = True
+    receive_only = True
+    reserved = False
+    label = "AIO LoRa"
+
+    def __init__(self, *, enabled=False, wiring_ready=False, tcxo_voltage=None, spi=AIO_SPI_DEVICE,
+                 gpio_root=Path("/dev"), radio=AioRadio):
+        self.enabled, self.wiring_ready, self.tcxo_voltage = enabled, wiring_ready, tcxo_voltage
+        self.spi, self.gpio_root, self.radio_class = Path(spi), Path(gpio_root), radio
+        self.setup_reason = _aio_setup_reason(enabled, wiring_ready, tcxo_voltage)
+        self.state = CHECKING if not self.setup_reason else ABSENT
+        self._wanted = True
+        self._thread = None
+        self._looked = time.monotonic()
+        self._again = threading.Lock()
+
+    @property
+    def found(self):
+        return not self.setup_reason and not self.reserved and self.state == FOUND
+
+    def start(self, wanted=True):
+        self._wanted = bool(wanted)
+        if self.setup_reason or self.reserved:
+            self.state = ABSENT
+        elif not wanted:
+            self.state = OFF
+        elif not self.spi.exists():
+            self.state = ABSENT
+        elif self.state != FOUND:
+            with self._again:
+                if self._thread is None or not self._thread.is_alive():
+                    self.state = CHECKING
+                    self._thread = threading.Thread(target=self.look, daemon=True, name="lora-aio")
+                    self._thread.start()
+
+    def look(self):
+        radio, result = None, ABSENT
+        try:
+            radio = self.radio()
+            radio.open()
+            result = FOUND
+        except RadioError as exc:
+            result = str(exc) if str(exc) in WORDS else ABSENT
+        except Exception:
+            result = ABSENT
+        finally:
+            if radio is not None:
+                try:
+                    radio.close()
+                except Exception:
+                    pass
+        self._looked = time.monotonic()
+        self.state = result if self._wanted else OFF
+
+    def look_again(self):
+        if not self._wanted or self.setup_reason or self.reserved or self.state != ABSENT or not self.spi.exists():
+            return False
+        with self._again:
+            if self._thread is not None and self._thread.is_alive():
+                return False
+            if time.monotonic() - self._looked < LOOK_AGAIN_SECONDS:
+                return False
+            self._looked = time.monotonic()
+            self._thread = threading.Thread(target=self.look, daemon=True, name="lora-aio")
+            self._thread.start()
+        return True
+
+    def wait(self, seconds):
+        if self._thread is not None:
+            self._thread.join(seconds)
+
+    def radio(self):
+        if self.setup_reason or self.reserved:
+            raise RadioError(ABSENT)
+        return self.radio_class(enabled=self.enabled, wiring_ready=self.wiring_ready, tcxo_voltage=self.tcxo_voltage,
+                                spi=self.spi, gpio_root=self.gpio_root)

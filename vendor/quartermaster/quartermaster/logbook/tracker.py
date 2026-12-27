@@ -172,6 +172,11 @@ class Tracker:
                 if kind == WIFI:
                     label = fields.get("security") or "OPEN"
                     self.security[label] = self.security.get(label, 0) + 1
+            else:
+                # Scan results carry newly decoded strings. Keep the address
+                # already owned by this device instead of retaining a second
+                # equal copy every time its last-sighting position moves.
+                key = (device.kind, device.mac)
             self.devices[key] = device
             if time_span:
                 device.first_seen = min(device.first_seen, now)
@@ -219,7 +224,9 @@ class Tracker:
                       and distance_m(device.logged_pos, point[1:3]) >= self.relog_meters):
                     reason = "moved"
             if reason:
-                device.logged_at, device.logged_pos = now, point[1:3]
+                if not self.extremes:
+                    # Only track rows use movement to decide when to log again.
+                    device.logged_at, device.logged_pos = now, point[1:3]
                 self._logged(device, point)
             return device, new, reason
 
@@ -324,6 +331,10 @@ class Tracker:
                 if device.worst[0] < device.logged_worst:
                     out.append((device, device.worst))
                     self._logged(device, device.worst)
+            if self.extremes and not self._fresh:
+                # Individual removals leave the peak hash table allocated,
+                # even when a large batch has been completely drained.
+                self._fresh.clear()
         out.sort(key=lambda item: item[1][3])
         return out
 

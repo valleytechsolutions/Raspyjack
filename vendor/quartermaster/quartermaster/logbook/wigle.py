@@ -388,6 +388,11 @@ class WigleWriter:
         self.sync_every = sync_every
         self._synced, self._waiting = time.monotonic(), False
         self._emitted, self._safe, self._dropped = 0, (self.size, 0), False
+        # CSV allocates a sizeable record workspace. Reuse it for this journal
+        # instead of allocating and freeing it while holding the recording lock
+        # for every observation. The text buffer never retains the previous row.
+        self._line = io.StringIO(newline="")
+        self._csv = None
         if headers is not None:
             try:
                 for header in headers:
@@ -399,9 +404,20 @@ class WigleWriter:
                 raise
 
     def _emit(self, row):
-        line = io.StringIO()
-        csv.writer(line, lineterminator="\n", quoting=csv.QUOTE_MINIMAL).writerow(row)
-        text = line.getvalue()
+        try:
+            if self._csv is None:
+                self._csv = csv.writer(self._line, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
+            self._csv.writerow(row)
+            text = self._line.getvalue()
+            if len(text) > 32 * 1024:
+                # Do not retain an unusually large field's expanded workspace.
+                self._csv = None
+        except BaseException:
+            self._csv = None
+            raise
+        finally:
+            self._line.seek(0)
+            self._line.truncate(0)
         self._waiting = True
         self.file.write(text)
         self.size += len(text.encode("utf-8"))
@@ -454,13 +470,18 @@ class WigleWriter:
         try:
             self.sync(force=True)
         finally:
-            self.file.close()
+            try:
+                self.file.close()
+            finally:
+                self._csv = None
 
     def _let_go(self):
         try:
             self.file.close()
         except OSError:
             pass
+        finally:
+            self._csv = None
 
     def abandon(self, exc):
         """Give up a file that refused a write. Returns how many of the rows counted are not in it.

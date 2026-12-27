@@ -11,7 +11,8 @@ the one that answered last. A cap that misses one answer is opened again first: 
 turn to a stick, and a cap that answers again is found again.
 What the screens say is about the radio that answered last while one listens.
 
-Sticks are used on the CardputerZero only, as the cap is: a DIY Pi has no LoRa settings, screens or mesh files.
+The Cardputer cap, supported USB hosts and an explicitly configured DIY AIO native receiver keep their own
+hardware guards. The AIO receiver does not make ordinary DIY launches probe GPIO or claim Cardputer pins.
 """
 
 import threading
@@ -123,7 +124,7 @@ class Lora:
     def label(self):
         if self.kind == "stick":
             return usbstick.label(self.stick or self._last_stick)
-        return "LoRa cap" if self.cardputer else "USB LoRa"
+        return getattr(self.cap, "label", "LoRa cap" if self.cardputer else "USB LoRa")
 
     @property
     def cardputer(self):
@@ -267,7 +268,7 @@ class Lora:
                 self._cap_misses += 1
             if self._cap_misses >= 2:
                 self._cap_turn = False
-        if not self.cardputer and self.usb_supported:
+        if not self.cardputer and self.usb_supported and not getattr(self.cap, "native", False):
             # A USB-only host must never fall back to Cardputer GPIO/SPI, including
             # between an unplug and the listener's next recovery attempt.
             return self._watched(self._radio_class(stick), stick) if self._usable(stick) else _AbsentRadio()

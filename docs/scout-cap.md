@@ -51,7 +51,7 @@ not erase the CardputerZero's saved wardrives.
 
 ## Open Scout from RaspyJack
 
-1. Install Quartermaster 1.5.13 or newer using RaspyJack's Quartermaster entry or
+1. Install Quartermaster 1.5.14 or newer using RaspyJack's Quartermaster entry or
    the CardputerZero store. If Quartermaster already works with your Scout, keep
    its existing Scout setup and firmware.
 2. For a new Scout, follow Quartermaster's
@@ -114,7 +114,7 @@ or remote wireless-hub traffic. The pinned upstream guides preserve their
 release-time acceptance notes; this section records the later integration
 checks without changing the released application or firmware.
 
-The 1.5.13 bundle retains the FLOW2 firmware, baud rate and GPS transport. A previously verified Scout connection can recover after supported interruptions during recording, with a two-attempt activity budget. Uncertain sessions retain the quiet wait, and stop or intentional disconnect prevents reopening. The earlier measurements above are not new 1.5.13 RaspyJack hardware acceptance.
+The 1.5.14 bundle retains the FLOW2 firmware, baud rate and GPS transport. A previously verified Scout connection can recover after supported interruptions during recording, with a two-attempt activity budget. Uncertain sessions retain the quiet wait, and stop or intentional disconnect prevents reopening. The earlier measurements above are not new 1.5.14 RaspyJack hardware acceptance.
 
 The separate [Companion integration](../vendor/quartermaster/docs/Scout-Companion.md) supports PINGEQUA Companion 0.4.1 / SYNC-2W v4. The CardputerZero package includes its Python worker and the constrained native C worker source, with an explicit administrator build/self-test option. Runtime checks decide whether that native worker is eligible; the Python worker remains the fallback. Profile approval, host migration and detached firmware flashing remain explicit. Existing FLOW2 installations are not migrated by installing the package. The passive RaspyJack status page continues to report the existing FLOW2 setup; it does not approve Companion or prove a live connection. Use Quartermaster's live Scout page after following the separate migration guide. This integration has not received a new RaspyJack Companion/hub hardware acceptance run.
 

@@ -26,7 +26,7 @@ one visit schedule to another.
 | Display | Meaning |
 | --- | --- |
 | Preparing shared scans | Checking eligible receivers and their owned request paths. |
-| Reassigning channels | The available receivers changed; replacement work is being prepared. |
+| Reassigning channels | The receiver inventory changed, or stable scan timings justified a new balance; replacement work is being prepared. |
 | Expanding coverage | Existing work is retained while replacement receivers accept additional work. |
 | Applying channel shares | Final reductions have been proposed; their receipts are still being checked. |
 | Channels shared | Eligible participants have confirmed the final plan, with no unassigned target channels. |

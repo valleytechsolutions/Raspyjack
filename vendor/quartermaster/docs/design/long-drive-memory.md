@@ -16,6 +16,42 @@ The active table limits and existing rediscovery behavior are unchanged. An addr
 eviction may count as a new live discovery, as before. This change does not redefine unique network
 counts across an entire drive.
 
+Repeated sightings reuse the address string already owned by the live device when moving its entry
+to the recent end of the table. This avoids retaining a second decoded copy of the same address.
+Extrema recording does not retain a separate movement-log position: its strongest and weakest
+endpoints already own the required locations. Track recording retains its existing movement and
+elapsed-time checks. Once a pending extrema batch is completely drained, its empty dictionary
+releases the allocation from the largest preceding batch.
+
+## Bluetooth snapshot lifetime
+
+BlueZ supplies a complete raw object snapshot. Wardrive and Recon convert those objects through a
+closeable iterator instead of building and retaining another complete converted list on each poll.
+Discovery, controller recovery, record filtering, fingerprints and alert admission follow their
+existing rules. Every eligible record is still examined, including changed advertising evidence
+that arrives at an unchanged signal strength.
+
+Exhaustion, cancellation and consumer errors release the raw snapshot before the next polling wait.
+The snapshot can be closed before reading its first record. Wardrive also leaves the exception scope
+before a retry wait, so an error traceback does not keep its consumed batch alive through the delay.
+The list-returning scanner API remains available for callers that require a reusable result.
+
+This bounds avoidable overlapping copies; it does not make the BlueZ snapshot independent of the
+number of cached devices. BlueZ and D-Bus allocations still require attention in physical memory
+measurements. Poll intervals, deduplication limits and recording admission are unchanged.
+
+## Journal serialization
+
+Each journal reuses one CSV serializer and clears its text buffer after each row, including a failed
+serialization. This trades a persistent per-writer CSV workspace for fewer repeated allocations
+while the recording lock is held. CSV bytes, row offsets, synchronization cadence and durable-prefix
+ownership remain unchanged. Synchronization still holds the same recording lock as ingestion;
+moving it outside that lock would require a separate durability and rotation design.
+
+Reported synchronization duration includes time waiting for the recording lock. A long value alone
+does not establish whether serialization, filesystem synchronization or lock contention caused the
+delay. Serialization benchmarks measure that operation only, not radio scan rate.
+
 ## Summary tail checks
 
 Appending parked summary records checks that the previous line is complete. An intact file needs only

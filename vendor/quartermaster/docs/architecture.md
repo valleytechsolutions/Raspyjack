@@ -108,7 +108,10 @@ interface; no monitor interface is created. The helper subscribes to scan multic
 triggering the scan, accepts completion only for its own interface index, then dumps the scan cache.
 This avoids the combined `iw scan` command accepting another radio's completion event.
 
-An exclusive scan request and a start request are journaled before being sent. Missing replies are
+The first exclusive scan request and a start request are journaled before being sent. Later scans in
+the same live helper session can reuse an identical, successfully persisted recovery obligation; any
+changed state requires another durable write. Lease restoration and cleanup invalidate that private cache.
+See [scan efficiency](design/scan-efficiency.md) for the checks and measurement limits. Missing replies are
 uncertain outcomes, not permission to replay or change ownership. Normal cleanup waits for matching
 completion or a checked kernel-idle result before restoring link state and NetworkManager management.
 If cleanup cannot be proved, only the affected scanner waits and its recovery record is retained.

@@ -99,6 +99,12 @@ restart, after all recordings have saved and apps have closed, also restarts it 
 Do not reboot or restart the helper during recording. An idle socket with an inactive service is normal: the service
 starts when the app first needs it. Updating the app does not replace the OS kernel or its regulatory policy.
 
+## USB recovery and the experimental AIO profile
+
+The 1.5.14 bundle adds bounded recovery for qualifying disconnected USB scan stalls and balances controlled shares using repeated successful full-sweep timings. It retains regulatory and selected-band limits, the independent internal internet radio and saved Monitor settings. Recovery requires a successful full sweep before shared coverage is claimed again; it never restarts NetworkManager, reloads a driver or power-cycles USB. An Auto radio may resume ordinary independent scanning after confirmed reservation cleanup, while explicit band selections remain enforced. These software paths do not resolve every physical connection, power or firmware fault.
+
+The bundled experimental HackerGadgets Pi 5 AIO guide applies to standalone Quartermaster DIY. Both supported display sizes require electrically isolated, remapped wiring. A directly stacked AIO HAT and Waveshare display are unsupported because pins conflict. RaspyJack owns its own display wiring, and its bridge has not been qualified for this AIO profile. Keep the existing RaspyJack display configuration; do not treat the presence of the profile source as compatibility approval. Package installation does not select the profile or change boot, GPS or GPIO configuration. [AIO setup planner and limits](../vendor/quartermaster/docs/pi5-aio-hat.md).
+
 ## Language previews
 
 Quartermaster starts in English and retains the twelve separate non-English previews introduced in 1.5.9 under **Settings > Screen > Language**. The selected language is saved under the same login account and applies to the applicable core, node, Recon and radio screens. It does not change RaspyJack menus, input mapping, recordings, radio settings or platform availability. The translations remain drafts; both native HAT displays still need reading checks, including stop/save/discard and power instructions. [Language coverage and review](../vendor/quartermaster/docs/guide/languages.md).

@@ -1755,26 +1755,38 @@ class Wardrive:
         last_rssi, waited = {}, True
         while not self._stop.is_set():
             began = time.monotonic()
+            retry = False
             try:
-                seen = self.ble.scan()
-                self.ble_error = ""
-                self._listening(True)
-                if waited and not self.waiting:
-                    last_rssi.clear()
-                waited = self.waiting
-                self._ble_sink(seen, last_rssi)
+                scan = getattr(self.ble, "iter_scan", None) or self.ble.scan
+                seen = scan()
+                try:
+                    self.ble_error = ""
+                    self._listening(True)
+                    if waited and not self.waiting:
+                        last_rssi.clear()
+                    waited = self.waiting
+                    self._ble_sink(seen, last_rssi)
+                finally:
+                    close = getattr(seen, "close", None)
+                    try:
+                        if close is not None:
+                            close()
+                    finally:
+                        # A BlueZ snapshot grows with drive history. Release it
+                        # and any legacy result list before the next poll wait.
+                        seen = close = None
             except ScanUnavailable as exc:
                 self.ble_error = str(exc)
                 self._listening(False)
-                self._stop.wait(5)
-                continue
+                retry = True
             except Exception:
                 faults.note("Bluetooth scan")
                 self.ble_error = "Bluetooth scan failed. Trying again."
                 self._listening(False)
-                self._stop.wait(5)
-                continue
-            self._stop.wait(poll_delay(interval, began, time.monotonic()))
+                retry = True
+            # Leave the exception scope before waiting: its traceback can own
+            # a complete scan batch even after the explicit iterator is closed.
+            self._stop.wait(5 if retry else poll_delay(interval, began, time.monotonic()))
 
     def _listening(self, on):
         watch = self.watch

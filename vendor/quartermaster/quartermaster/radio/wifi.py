@@ -544,6 +544,7 @@ class AdapterScanner:
         plan = source.get("scan_plan")
         observer = source.get("scan_observer")
         observed_at = self.clock() if callable(observer) else None
+        execution_seconds = None
         self._scan_adapter = source
         self._scan_outcome = "unverified"
         try:
@@ -566,7 +567,10 @@ class AdapterScanner:
                 self.halt.wait(.25)
                 self.last_scan_outcome = "cancelled" if self.halt.is_set() else "unverified"
                 return []
+            execution_started = self.clock() if callable(observer) and source.get("shared_scan") is True else None
             result = self._scan()
+            if execution_started is not None:
+                execution_seconds = max(0.0, self.clock() - execution_started)
             succeeded = getattr(plan, "succeeded", None) if "scan_selection" in source else None
             if succeeded is not None and not self.halt.is_set():
                 succeeded(self.scan_adapter)
@@ -596,6 +600,11 @@ class AdapterScanner:
                     # Discovery may already have replaced self.adapter. Use
                     # this sweep's effective request and original callback.
                     observed = dict(self.scan_adapter)
+                    # Receipt timing excludes ownership/plan preparation and is
+                    # never retained on discovery or the effective adapter.
+                    observed.pop("scan_execution_seconds", None)
+                    if execution_seconds is not None:
+                        observed["scan_execution_seconds"] = execution_seconds
                     for key in ("freqs", "bands", "scan_freqs", "scan_bands", "shared_assigned_freqs", "scan_result_bands"):
                         if key in observed:
                             observed[key] = tuple(observed[key])

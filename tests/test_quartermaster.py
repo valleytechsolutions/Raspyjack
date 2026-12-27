@@ -344,7 +344,8 @@ class QuartermasterTests(unittest.TestCase):
                                       ("1.5.11", target), ("1.5.11-1", target), ("1.5.12~rc1", target),
                                       ("1.5.12~rc7", target), ("1.5.12", target),
                                       ("1.5.12-1", target), ("1.5.13~rc1", target), ("1.5.13~rc2", target),
-                                      ("1.5.13", None), ("1.5.13-1", None), ("1.5.14", None),
+                                      ("1.5.13", target), ("1.5.13-1", target), ("1.5.14~rc1", target),
+                                      ("1.5.14", None), ("1.5.14-1", None), ("1.5.15", None),
                                       ("2.0", None), (None, None)):
                 def run(args, **kwargs):
                     if args[0] == "/usr/bin/dpkg-query":
@@ -362,11 +363,12 @@ class QuartermasterTests(unittest.TestCase):
             from quartermaster.online.updates_check import newer
 
             self.assertEqual(__version__, build)
-            self.assertEqual(build, "1.5.13")
-            order = ["1.4.23", "1.5.1", "1.5.2", "1.5.2-1", "1.5.3", "1.5.4", "1.5.5", "1.5.6", "1.5.7", "1.5.8", "1.5.9", "1.5.10", "1.5.11", "1.5.12", build, "1.5.14"]
+            self.assertEqual(build, "1.5.14")
+            order = ["1.4.23", "1.5.1", "1.5.2", "1.5.2-1", "1.5.3", "1.5.4", "1.5.5", "1.5.6", "1.5.7", "1.5.8", "1.5.9", "1.5.10", "1.5.11", "1.5.12", "1.5.13", build, "1.5.15"]
             self.assertTrue(all(newer(right, left) for left, right in zip(order, order[1:])))
             self.assertTrue(newer(build, "1.5.12~rc7"))
             self.assertTrue(newer(build, "1.5.13~rc2"))
+            self.assertTrue(newer(build, "1.5.14~rc1"))
             self.assertFalse(newer("1.5.12~rc7", "1.5.11"))
             self.assertFalse(newer(build, build))
 

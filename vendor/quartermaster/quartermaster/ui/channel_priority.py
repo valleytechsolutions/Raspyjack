@@ -4,7 +4,7 @@ import math
 import re
 
 from quartermaster.system.scan_status import checked_failure
-from quartermaster.system.performance import shared_recovery_snapshot
+from quartermaster.system.performance import shared_recovery_snapshot, usb_stall_snapshot
 from quartermaster.system.language import message as ui_message
 from quartermaster.system.scan_policy import visit_mode
 
@@ -36,6 +36,9 @@ def phase_words(state):
         recovering = recovery_words(state)
         if recovering:
             return recovering
+        stalled = usb_recovery_words(state)
+        if stalled:
+            return stalled
         if state.get("state") == "active" and state.get("phase") == "independent":
             return ui_message("Independent scanning")
         if shared_applied(state) and state["uncovered_channels"]:
@@ -143,6 +146,23 @@ def full_age(state):
     return ui_message("Waiting")
 
 
+def usb_recovery_words(state, *, detail=False):
+    if state.get("policy") != "shared" or state.get("state") in ("stopped", "incompatible"):
+        return ""
+    phases = {row["state"] for row in usb_stall_snapshot(state)}
+    for phase, label in (("recovering", "Recovering USB scan"), ("verifying", "Checking USB scan recovery"),
+                         ("queued", "USB scan recovery queued")):
+        if phase in phases:
+            return ui_message(label)
+    if detail:
+        for phase, label in (("exhausted", "USB scan recovery limit reached"),
+                             ("failed", "USB scan recovery failed"),
+                             ("unsupported", "USB scan recovery needs helper update")):
+            if phase in phases:
+                return ui_message(label)
+    return ""
+
+
 def hardware_detail(state):
     failure = checked_failure({"phase": state.get("failure_phase"), "category": state.get("failure_category")})
     if state.get("policy") == "shared":
@@ -150,6 +170,8 @@ def hardware_detail(state):
             return ui_message("Deep scan") + " / " + ui_message("Direct scans") + ": " + ui_message("On")
         if recovery_words(state):
             return recovery_reason(state) or recovery_words(state)
+        if usb_recovery_words(state, detail=True):
+            return usb_recovery_words(state, detail=True)
         if shared_applied(state) and state["uncovered_channels"]:
             return ui_message("Unassigned channels") + ": %d" % state["uncovered_channels"]
         if shared_restored(state) and failure:

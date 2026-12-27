@@ -17,7 +17,7 @@ from quartermaster.ui.screens.uploads import Keys
 
 
 def supported_alerts(app, names):
-    return [name for name in names if name != "lorawan"] if app.square else names
+    return [name for name in names if name != "lorawan"] if app.square and getattr(app, "pi_aio", None) is None else names
 
 
 class Settings(Screen, ListMixin):
@@ -50,7 +50,7 @@ class Settings(Screen, ListMixin):
                "drive_alerts": ui_message("Warns you about the devices you pick while you wardrive."),
                "drive_alert_again": ui_message("When a moving device may alert again. Fixed cameras alert once.")}
 
-    def __init__(self, diy=False, *, updates=True, waveshare=False, cardputer=False):
+    def __init__(self, diy=False, *, updates=True, waveshare=False, cardputer=False, pi_aio=False):
         self.index, self.top = 1, 0
         self._helper = None
         self.items = []
@@ -67,9 +67,15 @@ class Settings(Screen, ListMixin):
                         self.items.append(config.SCOUT_SCAN_SETTING)
                 continue
             for key, label, choices, help_line in entries:
-                if key in ("lora", "gps_power", "top_port", "top_usb", "top_board", "top_board_status", "top_module",
+                if key in ("gps_power", "top_port", "top_usb", "top_board", "top_board_status", "top_module",
                            "usb_warn_ma", "system_clock") or \
+                        (key == "lora" and not (waveshare and pi_aio)) or \
                         (key == "check_updates" and not updates):
+                    continue
+                if waveshare and pi_aio and key in ("pi_hat", "hg_status"):
+                    if key == "pi_hat":
+                        self.items.append(("pi_aio_status", "Pi AIO status", None,
+                                           "GPS, SDR and receive-only LoRa. Requires isolated display wiring."))
                     continue
                 if key == "gps_source":
                     choices = [(value, name) for value, name in choices if value != "/dev/ttyS0"]
@@ -110,7 +116,7 @@ class Settings(Screen, ListMixin):
             return ui_message("Paused")
         if app.top_board.gps_enabled and key == "gps_source" and app.cfg.get(key) == "/dev/ttyS0":
             return ui_message("PALPack GPIO")
-        if key == "hg_status":
+        if key in ("hg_status", "pi_aio_status"):
             return ui_message("Open")
         if key == "pi_hat":
             name = config.shown(key, app.cfg.get(key, "none"))
@@ -249,6 +255,9 @@ class Settings(Screen, ListMixin):
         elif name == "hg_status":
             from quartermaster.ui.hg_screen import HGStatus
             app.push(HGStatus())
+        elif name == "pi_aio_status" and getattr(app, "pi_aio", None) is not None:
+            from quartermaster.ui.aio_screen import AioStatus
+            app.push(AioStatus())
         elif name == "ignore":
             app.push(IgnoreList())
         elif name == "recon_categories":

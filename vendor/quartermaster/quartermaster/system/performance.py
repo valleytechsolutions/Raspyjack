@@ -11,7 +11,7 @@ import time
 
 from quartermaster import __version__
 from quartermaster.system.process_health import ProcessHealth
-from quartermaster.system.scan_status import SCAN_OUTCOMES, checked_failure
+from quartermaster.system.scan_status import SCAN_OUTCOMES, FAILURE_CATEGORIES, checked_failure
 
 MAX_RADIOS = 16
 MAX_BYTES = 64 * 1024
@@ -23,6 +23,34 @@ SHARED_REASON_CODES = frozenset(("handoff-timeout", "node-expired", "scope-chang
                                 "inventory-unavailable", "scan-failed", "plan-rejected", "invalid-receipt",
                                 "invalid-plan", "capacity-limit", "owner-changed", "retry-exhausted"))
 SHARED_RECOVERY_STATES = frozenset(("restoring", "stabilizing", "backoff", "retrying", "exhausted", "terminal"))
+USB_STALL_STATES = frozenset(("suspected", "queued", "recovering", "verifying", "verified", "unsupported",
+                              "exhausted", "failed", "clear", "interrupted"))
+
+
+def usb_stall_snapshot(status):
+    """Keep bounded recovery outcomes without interface names or identity fields."""
+    rows = status.get("usb_stall_recovery") if isinstance(status, dict) else None
+    if not isinstance(rows, list) or len(rows) > 128:
+        return []
+    out = []
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("state"), str) or row["state"] not in USB_STALL_STATES:
+            continue
+        item = {"state": row["state"]}
+        attempts, limit = row.get("attempts"), row.get("max_attempts")
+        if type(attempts) is int and type(limit) is int and 0 <= attempts <= limit <= 2:
+            item.update(attempts=attempts, max_attempts=limit)
+        streak = row.get("failure_streak")
+        if type(streak) is int and 0 <= streak <= 255:
+            item["failure_streak"] = streak
+        remaining = row.get("remaining_seconds")
+        if type(remaining) in (int, float) and 0 <= remaining <= 60 and math.isfinite(remaining):
+            item["remaining_seconds"] = round(remaining, 1)
+        cause = row.get("last_failure")
+        if isinstance(cause, str) and cause in FAILURE_CATEGORIES:
+            item["last_failure"] = cause
+        out.append(item)
+    return out
 
 
 def shared_recovery_snapshot(status):
@@ -64,6 +92,9 @@ def channel_priority_snapshot(status):
                     status.get("state") == "active" and status.get("phase") == "shared")):
             out.update(priority_usb_participant_count=priority, full_usb_participant_count=full)
         out.update(shared_recovery_snapshot(status))
+        stalls = usb_stall_snapshot(status)
+        if stalls:
+            out["usb_stall_recovery"] = stalls
         if status.get("phase") in ("preparing", "expanding", "settling", "shared", "recovering", "restoring", "ordinary", "independent"):
             out["phase"] = status["phase"]
         # Counts describe the plan, not RF coverage. Never copy assignment

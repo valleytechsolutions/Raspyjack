@@ -343,7 +343,7 @@ class App:
                  uploader=None, hw=None, accounts_path=None, config_path=None, tester=uploads.test,
                  setup=SetupServer, nodes=None, flasher_class=flasher.Flasher, updates=updates_check.check, cap=None,
                  viewer=None, intro=None, stats=None, fox=None, stick=None, launcher_link=None, top_board=None,
-                 diy_hat=None, scout_profile=None, wifi_names=None):
+                 diy_hat=None, scout_profile=None, wifi_names=None, pi_aio=None):
         self.display, self.keyboard, self.gps, self.cfg = display, keyboard, gps, cfg
         self._restored = cfg.pop("config_restored", None)
         set_theme(cfg.get("theme"))
@@ -364,6 +364,7 @@ class App:
             self.companion_top_reserved = companion_reserved(self._scout_profile, cardputer=True)
         self.waveshare = profile in ("st7735-128", "st7789-240")
         self.diy_hat = diy_hat if self.waveshare else None
+        self.pi_aio = pi_aio if self.waveshare else None
         if profile in ("st7735-128", "st7789-240", "r36max"):
             from quartermaster.ui.square import SquareUI
             self.square = SquareUI(display.width, handheld=profile == "r36max")
@@ -570,7 +571,8 @@ class App:
         factory = {"Recon": recon_screens.Recon, "Logs": screens.Logs, "Radio": RadioMenu,
                    "Hardware": screens.Hardware,
                    "Settings": lambda: screens.Settings(diy=bool(self.square), updates=self.updates is not None,
-                                                        waveshare=self.waveshare, cardputer=self.cardputer),
+                                                        waveshare=self.waveshare, cardputer=self.cardputer,
+                                                        pi_aio=self.pi_aio is not None),
                    "Keys": screens.Keys, "Node": NodeMenu, "Stats": StatsPages}
         self.home()
         self.push(factory[name]())
@@ -784,6 +786,8 @@ class App:
                                       (key == "gps_source" and value == "/dev/ttyS0" and not self.top_board.gps_enabled)):
             return self.toast(ui_message("Paused by %s. See Top board status.") % self.top_board.label, AMBER, 5)
         if key == "pi_hat":
+            if self.pi_aio is not None:
+                return self.toast("AIO wiring is configured outside the app. Close before changing boards.", AMBER, 5)
             if not self.waveshare or value not in ("none", "hg"):
                 return
             if self.wardriving or self.recon_running or self.flashing():
@@ -1553,7 +1557,8 @@ class App:
         live = self.lora
         if live is None:
             return
-        if self.cfg.get("lora_tx") is True and self.cfg.get("lora", "auto") is not False:
+        if self.cfg.get("lora_tx") is True and self.cfg.get("lora", "auto") is not False and \
+                not getattr(self.cap, "receive_only", False):
             sender = self.lora_sending()
             live.own = sender.own()
             self.lora_feed.own = sender.node

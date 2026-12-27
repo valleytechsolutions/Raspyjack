@@ -5,6 +5,7 @@ and the radio-helper session. It drains the helper before restoring ownership,
 including when the application socket closes. No saved connection is edited.
 """
 
+import copy
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,7 @@ from quartermaster.system.scan_status import FAILURE_PHASES, checked_failure
 FEATURE = "exclusive_scan_v1"
 SELECTED_FEATURE = "selected_scan_v1"
 TUNING_FEATURE = "exclusive_tuning_v1"
+RECOVERY_FEATURE = "exclusive_recovery_v1"
 JOURNAL_KEY = re.compile(r"[0-9a-f]{32}\Z")
 MAX_REPLY = 8 * 1024 * 1024
 MAX_REQUEST = 8192
@@ -44,6 +46,8 @@ def failure_record(exc, phase):
         category = "busy"
     elif getattr(exc, "errno", None) in (105,) or "(-105)" in message or "no buffer space" in message:
         category = "buffers"
+    elif "scan was aborted" in message or "scan aborted" in message:
+        category = "aborted"
     elif isinstance(exc, PermissionError) or "permission denied" in message or "(-1)" in message:
         category = "permission"
     elif "identity" in message or "adapter changed" in message:
@@ -79,6 +83,8 @@ class Lease:
         self.system, self.journal, self.connect, self.sleep = system, journal, connect, sleep
         self.client = None
         self.row = None
+        # Separate confirmed persistence from the mutable live row and identity.
+        self._durable_scan = None
         self.phase = "preflight"
         rows = journal.read()
         if len(rows) > 1 or any(not self.valid(row) for row in rows):
@@ -119,11 +125,13 @@ class Lease:
         return owner, bus_id, path, props
 
     def _clear(self):
+        self._durable_scan = None
         self.journal.write([])
         self.row = None
 
     def recover(self, recording=False):
         """Restore a previous lease before another one is allowed to start."""
+        self._durable_scan = None
         self.phase = "restore"
         if self.row is None:
             return True
@@ -248,10 +256,19 @@ class Lease:
         _, _, _, props = self._live(iface, row["identity"])
         if props["Managed"] or props["ActiveConnection"] != "/" or self.system.routed(iface):
             raise Declined("Adapter ownership changed; scanning all bands")
-        # Persist before sending: a lost reply must be treated as a possible scan.
+        # Persist before the first send or any changed recovery state. Later
+        # scans in this live session have the same durable undo obligation,
+        # including when their replies are lost.
         saved = dict(row, scan_sent=True)
         saved.pop("session_live", None)
-        self.journal.write([saved])
+        cached = self._durable_scan
+        if (row.get("session_live") is not True or cached is None or
+                cached[0] is not self.client or cached[1] != saved):
+            self._durable_scan = None  # An uncertain write cannot authorize a later skip.
+            snapshot = copy.deepcopy(saved)
+            self.journal.write([saved])
+            if row.get("session_live") is True and self.client is not None:
+                self._durable_scan = (self.client, snapshot)
         row["scan_sent"] = True
         return self.client.request("exclusive_scan", timeout=RPC_TIMEOUT, iface=iface, freqs=freqs)
 
@@ -270,10 +287,30 @@ class Lease:
             return {"state": "unsupported"}
         return self.client.request("exclusive_tune", timeout=RPC_TIMEOUT, iface=row["iface"], enabled=enabled)
 
+    def recover_link(self):
+        """Recover only a currently owned, disconnected USB scan interface."""
+        self.phase = "recovery"
+        if self.row is None or self.row.get("session_live") is not True:
+            raise Pending("USB scan recovery ownership unavailable")
+        row = self.row
+        _, _, _, props = self._live(row["iface"], row["identity"])
+        if self.system.phy(row["iface"]) != row["phy"]:
+            raise Pending("USB scan adapter identity changed")
+        if (props["Managed"] or props["State"] != 10 or props["ActiveConnection"] != "/" or
+                self.system.routed(row["iface"])):
+            raise Pending("USB scan recovery ownership changed")
+        if RECOVERY_FEATURE not in (getattr(self.client, "features", None) or ()):
+            return {"state": "unsupported"}
+        result = self.client.request("exclusive_recover", timeout=RPC_TIMEOUT, iface=row["iface"])
+        if not isinstance(result, dict) or result.get("state") != "recovered" or result.get("settled") is not True:
+            raise ValueError("USB scan recovery confirmation unavailable")
+        return {"state": "recovered", "settled": True}
+
     def close(self, recording=False):
         try:
             return self.recover(recording=recording)
         finally:
+            self._durable_scan = None
             if self.client is not None:
                 self.client.close()
                 self.client = None
@@ -327,6 +364,8 @@ def serve(sock, lease):
                     result = lease.scan(freqs)
                 elif command == "tune" and set(request) == {"cmd", "enabled"} and type(request["enabled"]) is bool:
                     result = {"tuning": lease.tune(request["enabled"])}
+                elif command == "recover_link" and set(request) == {"cmd"}:
+                    result = {"recovery": lease.recover_link()}
                 else:
                     raise ValueError("Invalid USB scan request")
                 _send(sock, result)
@@ -427,6 +466,25 @@ class Proxy:
                 return
             try:
                 self._tune(disable_only=True)
+            except (Pending, Declined) as exc:
+                raise helper_client.HelperError(self.failure_message() if self.last_failure else str(exc)) from None
+
+    def recover_link(self):
+        """Run one helper-guarded recovery; only a later sweep proves scanning."""
+        with self.lock:
+            if self.state != "ready":
+                raise Pending("USB scan recovery ownership unavailable")
+            # A link cycle may discard volatile tuning. Reapply the same saved
+            # intent on the next scan; do not change the user's preference.
+            self.tuning_applied = None
+            self.tuning_status = {}
+            try:
+                result = self._call({"cmd": "recover_link"}).get("recovery")
+                if (not isinstance(result, dict) or result.get("state") not in ("recovered", "unsupported") or
+                        result.get("state") == "recovered" and result.get("settled") is not True):
+                    self.last_failure = {"phase": "recovery", "category": "invalid"}
+                    raise Pending("USB scan recovery confirmation unavailable")
+                return dict(result)
             except (Pending, Declined) as exc:
                 raise helper_client.HelperError(self.failure_message() if self.last_failure else str(exc)) from None
 

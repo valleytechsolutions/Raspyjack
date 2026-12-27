@@ -54,6 +54,34 @@ def ble_refusal(name, text=""):
     return "Bluetooth refused the scan (%s)" % (name.rsplit(".", 1)[-1] or "unknown")
 
 
+class _DeviceRecords:
+    """A single-owner snapshot iterator that can also be released before its first read."""
+
+    def __init__(self, objects, adapter_path, record):
+        self._items = iter(objects.items())
+        self._prefix = str(adapter_path)
+        self._record = record
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self._items is not None:
+            for path, interfaces in self._items:
+                device = interfaces.get("org.bluez.Device1")
+                if not device or not str(path).startswith(self._prefix) or "RSSI" not in device:
+                    continue
+                try:
+                    return self._record(device)
+                except Exception:
+                    faults.note("Reading a Bluetooth device")
+            self.close()
+        raise StopIteration
+
+    def close(self):
+        self._items = self._record = None
+
+
 class BleScanner:
     """BlueZ discovery over D-Bus; one long-lived connection keeps discovery on."""
 
@@ -155,6 +183,16 @@ class BleScanner:
         self.started = True
 
     def scan(self):
+        """Return one complete snapshot for callers that require a reusable list."""
+        return list(self.iter_scan())
+
+    def iter_scan(self):
+        """Read a snapshot now and convert its records as they are consumed.
+
+        Discovery and service errors remain synchronous. Exhausting or closing
+        the iterator releases the raw snapshot, without retaining a second full
+        list of unchanged cached devices between polls.
+        """
         if not self.started:
             self.open()
         if self.assignments:
@@ -175,23 +213,14 @@ class BleScanner:
             self._restarted = time.monotonic()
             self._close_discovery()
             self.open()
-            return []
+            return iter(())
         if not self._discovering(objects):
             now = time.monotonic()
             if self._restarted is None or now - self._restarted >= RESTART_SECONDS:
                 self._restarted = now
                 self._close_discovery()
                 self.open()
-        seen = []
-        for path, interfaces in objects.items():
-            device = interfaces.get("org.bluez.Device1")
-            if not device or not str(path).startswith(str(self.adapter_path)) or "RSSI" not in device:
-                continue
-            try:
-                seen.append(self._record(device))
-            except Exception:
-                faults.note("Reading a Bluetooth device")
-        return seen
+        return _DeviceRecords(objects, self.adapter_path, self._record)
 
     def _recover_if_stalled(self, path, objects):
         if self.recovery is not None and path and self.recovery.check(path, objects):

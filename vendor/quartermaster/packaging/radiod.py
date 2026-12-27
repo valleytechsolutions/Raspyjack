@@ -49,6 +49,7 @@ MIN_DWELL, MAX_DWELL, IW_DWELL = 60, 1000, 250
 IDLE_EXIT = 60.0
 SCAN_TIMEOUT = 20
 SCAN_DRAIN_TIMEOUT = 3.0
+RECOVERY_LINK_TIMEOUT, RECOVERY_DOWN_SECONDS = 2, 1.0
 CHUNK = 60 * 1024
 BATCH_BYTES, BATCH_SECONDS = 64 * 1024, 0.02
 RCVBUF = 4 * 1024 * 1024
@@ -60,6 +61,7 @@ COMMANDS = {"hello": (), "adapters": (), "monitor_status": (), "scan": ("iface",
             "exclusive_start": ("iface", "expected_phy", "expected_ifindex"),
             "exclusive_scan": ("iface", "freqs"), "exclusive_release": ("iface",),
             "exclusive_tune": ("iface", "enabled"),
+            "exclusive_recover": ("iface",),
             "monitor_start": ("iface",), "hop_plan": ("vif", "plan"), "capture": ("vif", "mgmt_only"),
             "monitor_stop": ("vif",), "usb_reset": ("port",), "biscuit_node": ("vif", "device", "tag"),
             "jcmk_node": ("vif", "core"), "jcmk_pair": ("vif", "core")}
@@ -67,6 +69,7 @@ REQUIRED = {"scan": ("iface",), "tune": ("iface",), "untune": ("iface",), "monit
             "exclusive_start": ("iface", "expected_phy", "expected_ifindex"),
             "exclusive_scan": ("iface", "freqs"), "exclusive_release": ("iface",),
             "exclusive_tune": ("iface", "enabled"),
+            "exclusive_recover": ("iface",),
             "hop_plan": ("vif", "plan"), "capture": ("vif",), "monitor_stop": ("vif",), "usb_reset": ("port",),
             "biscuit_node": ("vif", "device"), "jcmk_node": ("vif",), "jcmk_pair": ("vif", "core")}
 TOOLS = {"iw": ("/usr/sbin/iw", "/sbin/iw", "/usr/bin/iw"), "ip": ("/usr/sbin/ip", "/sbin/ip", "/usr/bin/ip", "/bin/ip")}
@@ -612,12 +615,24 @@ class System:
                 raise Refused("exclusive scan release pending")
             time.sleep(0.05)
 
-    def scan_restore_link(self, iface, identity):
-        self.scan_safe(iface, identity)
-        if not identity["up"]:
-            code, _, _ = self.run("ip", "link", "set", iface, "down")
+    def scan_restore_link(self, iface, identity, recovery=False):
+        guard = self.scan_recovery_safe if recovery else self.scan_safe
+        guard(iface, identity)
+        if (recovery or not identity["up"]) and self.scan_identity(iface)["up"] != identity["up"]:
+            guard(iface, identity)
+            code, _, _ = self.run("ip", "link", "set", iface, "up" if identity["up"] else "down",
+                                  timeout=RECOVERY_LINK_TIMEOUT)
             if code:
                 raise Refused("exclusive scan link restore pending")
+            guard(iface, identity)
+            if self.scan_identity(iface)["up"] != identity["up"]:
+                raise Refused("exclusive scan link restore pending")
+
+    def scan_recovery_safe(self, iface, identity):
+        """Recovery never operates on an internal, renamed or non-station interface."""
+        if not self.usb(iface) or self.dev_info(iface)["type"] != "managed":
+            raise Refused("recovery requires a managed-type USB adapter")
+        self.scan_safe(iface, identity)
 
     def scan_events(self):
         return ScanCompletion()
@@ -763,6 +778,7 @@ class Session:
         self.scan_attempts = {}
         self.scan_threads = 0
         self.closed = False
+        self.stopping = threading.Event()
         self.lock = threading.Lock()
         self.busy = threading.Lock()
 
@@ -817,14 +833,24 @@ class Session:
         args = {k: v for k, v in request.items() if k not in ("cmd", "id")}
         if cmd in ("scan", "exclusive_scan"):
             return getattr(self, "do_" + cmd)(**args)
+        if cmd == "exclusive_recover":
+            if not self.busy.acquire(blocking=False):
+                raise Refused("busy: a radio command is running")
+            try:
+                if self.closed or self.stopping.is_set():
+                    raise Refused("the helper is stopping")
+                return self.do_exclusive_recover(**args)
+            finally:
+                self.busy.release()
         with self.busy:
-            if self.closed:
+            if self.closed or self.stopping.is_set():
                 raise Refused("the helper is stopping")
             return getattr(self, "do_" + cmd)(**args)
 
     def do_hello(self):
         return {"version": VERSION, "caps": sorted(COMMANDS),
-                "features": ["scan_freqs", "exclusive_scan_v1", "selected_scan_v1", "exclusive_tuning_v1"],
+                "features": ["scan_freqs", "exclusive_scan_v1", "selected_scan_v1", "exclusive_tuning_v1",
+                             "exclusive_recovery_v1"],
                 "regdom": self.system.regdom()}
 
     def do_adapters(self):
@@ -869,7 +895,7 @@ class Session:
         phy = self.system.phy(iface)
         words = ["dev", iface, "scan"]
         with self.helper.lock:
-            if self.closed:
+            if self.closed or self.stopping.is_set():
                 raise Refused("the helper is stopping")
             owner = self.helper.exclusive.get(phy)
             if (owner is not None and owner is not exclusive) or phy in self.helper.scan_recovery:
@@ -1019,15 +1045,22 @@ class Session:
         if any(current[k] != identity[k] for k in ("phy", "mac", "ifindex")):
             raise Refused("exclusive scan ownership changed")
         if not self.system.nm_unmanaged(iface):
-            if not entry["settled"]:
+            if not entry["settled"] or "link_recovery" in entry:
                 raise Refused("exclusive scan release pending")
             # The user's ownership override wins. No abort or link change is
             # needed when our own matching completion was already observed.
         else:
-            if entry["events"] is not None:
+            if "link_recovery" in entry:
+                self.system.scan_recovery_safe(iface, identity)
+            if entry["events"] is not None and "link_recovery" not in entry:
                 self.system.scan_idle(iface, identity)
+            if "link_recovery" in entry and "tuning" in entry and not current["up"]:
+                code, _, _ = self.system.run("ip", "link", "set", iface, "up", timeout=RECOVERY_LINK_TIMEOUT)
+                if code:
+                    raise Refused("exclusive scan link restore pending")
+                self.system.scan_recovery_safe(iface, identity)
             self.helper.restore_tuning(entry)
-            self.system.scan_restore_link(iface, identity)
+            self.system.scan_restore_link(iface, identity, recovery="link_recovery" in entry)
         if entry.get("tuning") is not None:
             # A user/NM ownership override cannot authorize changes behind its back.
             # Keep recovery durable until the original owner can be restored safely.
@@ -1040,6 +1073,90 @@ class Session:
                 self.helper.exclusive.pop(identity["phy"], None)
         self.helper.remember()
         return {"settled": True}
+
+    def do_exclusive_recover(self, iface):
+        """One bounded link cycle, confined to this connection's existing scan lease."""
+        iface = self._external(iface)
+        with self.helper.lock:
+            entry = self.exclusives.get(iface)
+            if entry is None or entry["events"] is None or entry.get("owner") is not self or \
+                    self.helper.exclusive.get(entry["identity"]["phy"]) is not entry:
+                raise Refused("exclusive scan ownership required")
+            identity, phy = entry["identity"], entry["identity"]["phy"]
+            if self.closed or self.stopping.is_set() or entry["closing"]:
+                raise Refused("exclusive scan is stopping")
+            if (entry.get("mutating") or not entry["done"].is_set() or
+                    phy in self.helper.scanning or phy in self.helper.tuning_busy or
+                    phy in self.helper.scan_recovery or self.helper.tuning_pending(phy) or
+                    any(e["phy"] == phy for s in self.helper.sessions for e in s.monitors.values())):
+                raise Refused("busy: a radio operation is running")
+            if entry.get("recovery_used"):
+                raise Refused("exclusive recovery already attempted")
+            if "tuning" in entry:
+                raise Refused("exclusive recovery requires an untuned lease")
+            if not self.helper.state_path:
+                raise Refused("exclusive scan recovery journal unavailable")
+            entry["recovery_used"] = True
+            entry["mutating"] = True
+            entry["done"].clear()
+
+        def safe():
+            with self.helper.lock:
+                if (self.closed or self.stopping.is_set() or entry["closing"] or
+                        self.exclusives.get(iface) is not entry or self.helper.exclusive.get(phy) is not entry):
+                    raise Refused("exclusive scan is stopping")
+            self.system.scan_recovery_safe(iface, identity)
+
+        try:
+            safe()
+            # A timed-out scan thread is finished, but the kernel may still own
+            # its scan request. No link mutation until ENOENT proves it drained.
+            self.system.scan_idle(iface, identity)
+            safe()
+            entry["settled"] = True
+            entry["events"].discard()
+            entry["link_recovery"] = {"up": self.system.scan_identity(iface)["up"]}
+            try:
+                self.helper.remember(strict=True)
+            except BaseException:
+                entry.pop("link_recovery", None)
+                raise
+            for state in ("down", "up"):
+                safe()
+                code, _, _ = self.system.run("ip", "link", "set", iface, state, timeout=RECOVERY_LINK_TIMEOUT)
+                if code:
+                    raise Refused("exclusive link recovery failed")
+                safe()
+                if self.system.scan_identity(iface)["up"] != (state == "up"):
+                    raise Refused("exclusive link recovery readback failed")
+                if state == "down" and self.stopping.wait(RECOVERY_DOWN_SECONDS):
+                    raise Refused("exclusive scan is stopping")
+            entry["events"].discard()
+            safe()
+            saved = entry.pop("link_recovery")
+            try:
+                self.helper.remember(strict=True)
+            except BaseException:
+                entry["link_recovery"] = saved
+                raise
+            return {"state": "recovered", "settled": True}
+        except BaseException:
+            if "link_recovery" in entry:
+                # A timed-out ip command may have taken effect. Retain the
+                # durable obligation even if this immediate undo succeeds.
+                entry["closing"] = True
+                try:
+                    self.system.scan_recovery_safe(iface, identity)
+                    self.system.scan_restore_link(iface, dict(identity, up=entry["link_recovery"]["up"]),
+                                                  recovery=True)
+                except BaseException:
+                    pass
+                self.helper.remember()
+            raise
+        finally:
+            with self.helper.lock:
+                entry["mutating"] = False
+                entry["done"].set()
 
     def do_exclusive_tune(self, iface, enabled):
         """Optional tuning belongs to the existing lease and only runs between scans."""
@@ -1358,6 +1475,7 @@ class Session:
     def restore(self):
         """Put back everything this connection changed, newest first: monitors, then tuning. A request that is
         running finishes first, and none starts after."""
+        self.stopping.set()
         with self.busy:
             self.closed = True
             self._restore()
@@ -1699,6 +1817,14 @@ def six_ghz_network(frame, rssi, freq):
     return bytes(frame[16:22]), channel, rssi, code, ssid
 
 
+class NodeReceiveRetry(OSError):
+    """A transient receive failure, including frames already read before it."""
+
+    def __init__(self, error, frames=()):
+        super().__init__(error.errno, error.strerror)
+        self.frames = frames
+
+
 class NodeSocket:
     """The node's own packet socket on its monitor interface: it reads beacons, probe responses, action and ACK
     frames, and sends only what the node builds."""
@@ -1727,13 +1853,18 @@ class NodeSocket:
             return False
 
     def recv(self, timeout):
-        ready, _, _ = select.select([self.sock], [], [], max(0.0, timeout))
         out = []
-        for _ in range(64 if ready else 0):
-            try:
-                out.append(self.sock.recv(4096, socket.MSG_DONTWAIT))
-            except BlockingIOError:
-                break
+        try:
+            ready, _, _ = select.select([self.sock], [], [], max(0.0, timeout))
+            for _ in range(64 if ready else 0):
+                try:
+                    out.append(self.sock.recv(4096, socket.MSG_DONTWAIT))
+                except BlockingIOError:
+                    break
+        except OSError as exc:
+            if exc.errno in (errno.EINTR, errno.ENOBUFS):
+                raise NodeReceiveRetry(exc, out) from exc
+            raise
         return out
 
     def close(self):
@@ -1744,11 +1875,14 @@ class SixGhzNode(threading.Thread):
     """What both node modes share: one monitor that scans 6 GHz and goes to 2.4 GHz channel 6 only to talk to the
     device it reports to."""
 
+    RECEIVE_BACKOFF = (0.05, 0.10, 0.20)
+
     def __init__(self, name, tune, radio, report, channels, clock):
         super().__init__(daemon=True, name=name)
         self.tune_to, self.radio, self.report, self.channels, self.clock = tune, radio, report, channels, clock
         self.stopped = threading.Event()
         self.sweeps = self.tune_failures = 0
+        self.receive_errors = self.receive_retries = self._receive_streak = 0
         self.channel, self.freq = None, None
         self.plan, self.at = [], 0
 
@@ -1770,11 +1904,32 @@ class SixGhzNode(threading.Thread):
             left = end - self.clock()
             if left <= 0:
                 return
-            for raw in self.radio.recv(min(left, 0.05)):
+            retry = None
+            try:
+                frames = self.radio.recv(min(left, 0.05))
+                self._receive_streak = 0
+            except OSError as exc:
+                if exc.errno not in (errno.EINTR, errno.ENOBUFS):
+                    raise
+                retry = exc
+                self.receive_errors += 1
+                self._receive_streak += 1
+                frames = getattr(exc, "frames", ())
+            for raw in frames:
                 try:
                     self.frame(raw)
                 except (IndexError, struct.error, ValueError):
                     pass
+            if retry is not None:
+                if self.stopped.is_set() or done is not None and done():
+                    return
+                if self._receive_streak > len(self.RECEIVE_BACKOFF):
+                    raise OSError(retry.errno, retry.strerror) from retry
+                self.receive_retries += 1
+                # No socket or interface replacement: retry the same owned
+                # radio briefly, and remain cancellable during the backoff.
+                pause = min(self.RECEIVE_BACKOFF[self._receive_streak - 1], max(0.0, end - self.clock()))
+                self.stopped.wait(pause)
 
     def sweep(self, seconds, going):
         """6 GHz channel by channel for `seconds` while `going()`: the preferred scanning channels, and every
@@ -1875,6 +2030,7 @@ class BiscuitNode(SixGhzNode):
             if self.core is not None:
                 if src == self.core:
                     self.firmware_tries, self.next["firmware"] = 0, now
+                    self.last_heard = now
                 return
             if b"encrypt=1" in text:
                 self.state = "secure"
@@ -1888,7 +2044,8 @@ class BiscuitNode(SixGhzNode):
             return
         if self.core is None or src != self.core:
             return
-        self.last_heard = now
+        if kind in (NODE_HEARTBEAT, NODE_TEXT, ROLE_ASSIGN, CONFIG_UPDATE, STOP_SCAN, RELEASE):
+            self.last_heard = now
         if kind == ROLE_ASSIGN:
             if len(text) == 5:
                 self.role, token = text[0], text[1:5]
@@ -1912,6 +2069,7 @@ class BiscuitNode(SixGhzNode):
 
     def lost(self):
         self.core, self.role, self.ap6, self.last_ack = None, 0, False, None
+        self.last_heard = None
         self.outbox.clear()
         self.state = "searching"
 
@@ -1970,8 +2128,13 @@ class BiscuitNode(SixGhzNode):
                 "name": self.name, "ap6": self.ap6, "role": self.role, "heard": len(self.heard), "sent": len(self.sent_ids),
                 "updates": self.sent, "queued": sum(len(ids) for _, ids in self.outbox), "acks": self.acks,
                 "tx_errors": self.tx_errors, "channel": self.channel if self.state == "scanning" else None,
+                "rx_errors": self.receive_errors, "rx_retries": self.receive_retries,
                 "sweeps": self.sweeps,
                 "heard_ago": round(self.clock() - self.last_heard, 1) if self.last_heard is not None else None,
+                "last_contact_age": round(max(0.0, self.clock() - self.last_heard), 1)
+                if self.last_heard is not None else None,
+                "last_ack_age": round(max(0.0, self.clock() - self.last_ack), 1)
+                if self.last_ack is not None else None,
                 "tune_failures": self.tune_failures, "firmware": self.firmware.decode("ascii"), "final": final}
 
     def run(self):
@@ -1995,8 +2158,8 @@ class BiscuitNode(SixGhzNode):
 class JcmkNode(SixGhzNode):
     """An external 6 GHz node of justcallmekoko's ESP32 Dual Band Wardriver in Core mode, as his Pager node is. It
     asks its core on channel 6 with the external 6 GHz capability, scans 6 GHz while the core answers, and sends each
-    network as a record line until the core confirms it. Without a core it lists the cores that answer a broadcast
-    ask, and waits for pair()."""
+    network as a record line until the core confirms receipt, not durable storage. Without a core it lists the
+    cores that answer a broadcast ask, and waits for pair()."""
 
     def __init__(self, tune, radio, report, channels, core=None, clock=time.monotonic):
         super().__init__("jcmk-node", tune, radio, report, channels, clock)
@@ -2044,6 +2207,10 @@ class JcmkNode(SixGhzNode):
         dst, src, payload = got
         if src == self.radio.mac or dst not in (self.radio.mac, BROADCAST):
             return
+        # JCMK's text protocol uses the complete packed structure. Keep this
+        # check local: Biscuit also uses read_enow, with its own wire contract.
+        if len(payload) != 212 or struct.unpack_from("<H", payload, 9)[0] > ENOW_TEXT:
+            return
         message = read_enow(payload)
         if message is not None:
             self.handle(src, rssi, *message)
@@ -2057,16 +2224,28 @@ class JcmkNode(SixGhzNode):
                 self.replied = now
         elif kind == RECORD_ACK and self.core is not None and src == self.core:
             self.replied = now
-            if not text.startswith(b"W6"):
-                return
             if self.waiting is not None and counter == self.waiting[0]:
+                if text != self.waiting[2]:
+                    return
                 self.delivered(self.waiting[1])
                 self.encrypted = self.waiting = None
             elif counter in self.late:
-                bssid, fate, _ = self.late.pop(counter)
-                self.unanswered, self.encrypted = 0, None
-                if fate == "again" and self.queue.pop(bssid, None) is None:
+                bssid, fate, sent_at, expected, line = self.late[counter]
+                if now - sent_at >= JCMK_LATE:
+                    self.late.pop(counter)
                     return
+                if text != expected:
+                    return
+                self.late.pop(counter)
+                self.unanswered, self.encrypted = 0, None
+                if fate == "again":
+                    held = self.queue.get(bssid)
+                    # A stronger sighting can replace this retry while its
+                    # receipt is in flight. Only that exact record is owned
+                    # by this receipt; leave a newer observation queued.
+                    if held is None or held[0] != line:
+                        return
+                    self.queue.pop(bssid)
                 if fate == "dropped":
                     self.dropped -= 1
                 if fate != "sent":
@@ -2141,7 +2320,8 @@ class JcmkNode(SixGhzNode):
                 self.delivered(bssid)
                 self.stopped.wait(0.008)
                 continue
-            self.waiting = (self.counter, bssid)
+            expected = b"W6,%d" % (5950 + 5 * int(line.rsplit(b",", 3)[1]))
+            self.waiting = (self.counter, bssid, expected)
             self.listen(JCMK_ACK_WAIT, lambda: self.waiting is None)
             confirmed, self.waiting = self.waiting is None, None
             if confirmed:
@@ -2149,16 +2329,16 @@ class JcmkNode(SixGhzNode):
                 continue
             self.unanswered += 1
             if self.unanswered >= JCMK_UNCONFIRMED:
-                self.late[self.counter] = (bssid, "sent", self.clock())
+                self.late[self.counter] = (bssid, "sent", self.clock(), expected, line)
                 self.delivered(bssid)
                 check = False
                 continue
             if tries + 1 >= JCMK_SENDS:
-                self.late[self.counter] = (bssid, "dropped", self.clock())
+                self.late[self.counter] = (bssid, "dropped", self.clock(), expected, line)
                 self.dropped += 1
                 self.last_sent[bssid] = self.clock()
             else:
-                self.late[self.counter] = (bssid, "again", self.clock())
+                self.late[self.counter] = (bssid, "again", self.clock(), expected, line)
                 self.queue[bssid] = (line, rssi, tries + 1)
             break
         if len(self.last_sent) > 8192:
@@ -2187,7 +2367,8 @@ class JcmkNode(SixGhzNode):
                 "cores": [[mac_text(mac), rssi] for mac, (rssi, _) in list(self.cores.items())[:8]],
                 "heard": len(self.heard), "sent": len(self.sent), "updates": self.updates,
                 "records": self.records, "queued": len(self.queue), "dropped": self.dropped,
-                "tx_errors": self.tx_errors, "channel": self.channel, "sweeps": self.sweeps,
+                "tx_errors": self.tx_errors, "rx_errors": self.receive_errors, "rx_retries": self.receive_retries,
+                "channel": self.channel, "sweeps": self.sweeps,
                 "heard_ago": round(now - self.replied, 1) if self.replied is not None else None,
                 "tune_failures": self.tune_failures, "final": final}
 
@@ -2387,7 +2568,8 @@ class Helper:
         with self.lock:
             entries = [e for s in self.sessions for e in s.undo_entries()]
             entries += [{"kind": "exclusive", "iface": e["iface"], **e["identity"],
-                         **({"tuning": dict(e["tuning"])} if "tuning" in e else {})}
+                         **({"tuning": dict(e["tuning"])} if "tuning" in e else {}),
+                         **({"link_recovery": dict(e["link_recovery"])} if "link_recovery" in e else {})}
                         for e in self.exclusive.values()]
             entries += list(self.scan_recovery.values())
             tmp = self.state_path + ".tmp"
@@ -2434,14 +2616,22 @@ class Helper:
     def recover_scan(self, entry):
         iface = entry["iface"]
         identity = {k: entry[k] for k in ("phy", "mac", "ifindex", "up")}
-        self.system.scan_safe(iface, identity)
-        if not self.system.scan_identity(iface)["up"]:
-            code, _, _ = self.system.run("ip", "link", "set", iface, "up")
+        link_recovery = entry.get("link_recovery")
+        if "link_recovery" in entry and (not isinstance(link_recovery, dict) or
+                set(link_recovery) != {"up"} or type(link_recovery["up"]) is not bool):
+            raise Refused("exclusive link recovery state invalid")
+        if link_recovery is not None:
+            self.system.scan_recovery_safe(iface, identity)
+        else:
+            self.system.scan_safe(iface, identity)
+        if not self.system.scan_identity(iface)["up"] and (link_recovery is None or "tuning" in entry):
+            code, _, _ = self.system.run("ip", "link", "set", iface, "up", timeout=RECOVERY_LINK_TIMEOUT)
             if code:
                 raise Refused("exclusive scan recovery pending")
-        self.system.scan_idle(iface, identity)
+        if link_recovery is None:
+            self.system.scan_idle(iface, identity)
         self.restore_tuning(entry)
-        self.system.scan_restore_link(iface, identity)
+        self.system.scan_restore_link(iface, identity, recovery=link_recovery is not None)
         self.scan_recovery.pop(identity["phy"], None)
         self.remember(strict=True)
 

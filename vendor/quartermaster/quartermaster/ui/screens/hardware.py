@@ -423,19 +423,22 @@ class Hardware(Screen):
     @staticmethod
     def lora_card(app, status):
         """The Cap LoRa-1262: on On always, on Off and Auto once it was found."""
-        if app.square:
+        aio = getattr(app, "pi_aio", None) is not None
+        if app.square and not aio:
             return None
         cap, on = app.cap, app.cfg.get("lora", "auto")
         live = status.get("lora") if status is not None else None
-        if live is None and not cap.found and on is not True:
+        if live is None and not cap.found and on is not True and not aio:
             return None
         country = app.cfg.get("country", "US")
-        title = ui_message("%s for mesh nodes") % cap.label if getattr(cap, "kind", "cap") == "stick" else \
+        title = "AIO SX1262 for mesh nodes" if aio else ui_message("%s for mesh nodes") % cap.label if getattr(cap, "kind", "cap") == "stick" else \
             ui_message("Cap LoRa-1262 for mesh nodes")
         card = {"tag": "LORA", "color": GOLD, "title": title,
                 "right": sx1262.region_name(country)}
         if on is False:
             return dict(card, color=FAINT, detail=mesh.WORDS[sx1262.OFF], detail_color=FAINT, right="")
+        if aio and getattr(cap, "setup_reason", ""):
+            return dict(card, color=AMBER, detail=cap.setup_reason, detail_color=AMBER, right="")
         if live is not None and live["state"] == mesh.LISTENING:
             return dict(card, detail=live["detail"], detail_color=GREEN, right=plural(live["packets"], "packet"))
         if live is not None:

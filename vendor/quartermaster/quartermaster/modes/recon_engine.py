@@ -463,29 +463,39 @@ class Recon:
         interval = self.cfg.get("ble_interval", BLE_INTERVAL)
         while not session.is_set():
             began = time.monotonic()
+            retry = False
             try:
-                seen = scanner.scan()
-                with self._observing(session) as admitted:
-                    if not admitted:
-                        return
-                    self.errors.pop("ble", None)
-                    self._ble_batch(seen, last_rssi)
+                scan = getattr(scanner, "iter_scan", None) or scanner.scan
+                seen = scan()
+                try:
+                    with self._observing(session) as admitted:
+                        if not admitted:
+                            return
+                        self.errors.pop("ble", None)
+                        self._ble_batch(seen, last_rssi)
+                finally:
+                    try:
+                        close = getattr(seen, "close", None)
+                        if close is not None:
+                            close()
+                    finally:
+                        seen = close = None
             except ScanUnavailable as exc:
                 with self._observing(session) as admitted:
                     if not admitted:
                         return
                     self.errors["ble"] = str(exc)
-                session.wait(5)
-                continue
+                retry = True
             except Exception:
                 with self._observing(session) as admitted:
                     if not admitted:
                         return
                     faults.note("Recon Bluetooth scan")
                     self.errors["ble"] = "Bluetooth scan failed. Trying again."
-                session.wait(5)
-                continue
-            session.wait(poll_delay(interval, began, time.monotonic()))
+                retry = True
+            # Leave the exception handler before waiting so its traceback does
+            # not keep a failed consumer's observations alive during backoff.
+            session.wait(5 if retry else poll_delay(interval, began, time.monotonic()))
 
     def _ble_batch(self, seen, previous=None, *, partial=False):
         with self._observing() as admitted:

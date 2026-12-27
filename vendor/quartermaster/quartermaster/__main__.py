@@ -16,6 +16,7 @@ def main(argv=None, *, scout_profile=None):
     parser.add_argument("--no-splash", action="store_true", help="skip the boot animation")
     parser.add_argument("--probe", action="store_true", help="print the adapters and GPS ports found, then exit")
     parser.add_argument("--version", action="store_true", help="print the version, then exit")
+    parser.add_argument("--pi-aio-config", help="verified Pi 5 DIY AIO wiring profile (Waveshare only)")
     args = parser.parse_args(argv)
     os.umask(0o077)
     # iw and the other radio tools live in /usr/sbin. The launcher's PATH has it, but a login shell's PATH on
@@ -32,6 +33,27 @@ def main(argv=None, *, scout_profile=None):
     cardputer = args.display == "cardputer"
     handheld = args.display == "r36max"
     cfg = config.load()
+    aio = None
+    if args.pi_aio_config and (cardputer or handheld):
+        print("The Pi AIO profile is only available on Waveshare DIY builds.", file=sys.stderr)
+        return 2
+    if not cardputer and not handheld:
+        from quartermaster.system import pi_aio
+        try:
+            if args.pi_aio_config:
+                from pathlib import Path
+                if not Path(args.pi_aio_config).is_file():
+                    raise ValueError("The requested AIO configuration file does not exist")
+            selected = pi_aio.load(args.pi_aio_config or pi_aio.DEFAULT_CONFIG, args.display)
+            if selected.selected:
+                aio = selected
+                if cfg.get("pi_hat") == "hg":
+                    raise ValueError("The Zero 2 W HG HAT and Pi 5 AIO profiles cannot be combined")
+                if "QUARTERMASTER_HAT_FD" in os.environ:
+                    raise ValueError("AIO wiring requires the direct DIY display owner; launcher bridge is not qualified")
+        except (ValueError, OSError) as exc:
+            print("Cannot enable Pi AIO: %s" % exc, file=sys.stderr)
+            return 2
     if cardputer and scout_profile is None:
         from quartermaster.nodes.scout_profile import approved
         scout_profile = approved(cardputer=True)
@@ -60,6 +82,8 @@ def main(argv=None, *, scout_profile=None):
     if args.probe:
         from quartermaster.lora import sx1262
         print("display  %s" % args.display)
+        if aio is not None:
+            print("aio   HG Raspberry Pi AIO; isolated Waveshare wiring; GPS via gpsd")
         for adapter in hardware.wifi_adapters():
             print("wifi  %(interface)s  %(label)s  bands=%(bands)s  usb=%(usb_id)s  driver=%(driver)s" % adapter)
         for adapter in hardware.stalled_usb_adapters():
@@ -111,9 +135,9 @@ def main(argv=None, *, scout_profile=None):
                     if "LG_WD" in os.environ:
                         startup.callback(os.environ.__setitem__, "LG_WD", os.environ.pop("LG_WD"))
                     from quartermaster.ui.hat import HatDisplay, HatInput
-                    display = HatDisplay(args.display)
+                    display = HatDisplay(args.display, wiring=aio) if aio is not None else HatDisplay(args.display)
                     cleanup.callback(display.close)
-                    keyboard = HatInput()
+                    keyboard = HatInput(wiring=aio) if aio is not None else HatInput()
             cleanup.callback(keyboard.close)
         except (OSError, ImportError) as exc:
             print("Cannot open %s display or controls: %s" % (args.display, exc), file=sys.stderr)
@@ -168,9 +192,13 @@ def main(argv=None, *, scout_profile=None):
             extra["top_board"] = board
         if cardputer and scout_profile is not None:
             extra["scout_profile"] = scout_profile
+        cap = sx1262.Cap(rails, cardputer=cardputer, reserved=board.active or companion_top_reserved)
+        if aio is not None:
+            extra["pi_aio"] = aio
+            cap = sx1262.AioCap(enabled=True, wiring_ready=aio.ready, tcxo_voltage=aio.tcxo_voltage)
         app = App(display, keyboard, gps, cfg, root=DEFAULT_ROOT, splash=not args.no_splash, intro=intro,
                   hw=HardwareWatch(gps_ports=gps_ports, **watch),
-                  cap=sx1262.Cap(rails, cardputer=cardputer, reserved=board.active or companion_top_reserved),
+                  cap=cap,
                   updates=None if handheld else updates, **extra)
         wigle.prune_empty(app.logs_dir)
 
