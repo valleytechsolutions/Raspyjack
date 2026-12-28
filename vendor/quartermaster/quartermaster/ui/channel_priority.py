@@ -4,7 +4,7 @@ import math
 import re
 
 from quartermaster.system.scan_status import checked_failure
-from quartermaster.system.performance import shared_recovery_snapshot, usb_stall_snapshot
+from quartermaster.system.performance import shared_coverage_snapshot, shared_recovery_snapshot, usb_stall_snapshot
 from quartermaster.system.language import message as ui_message
 from quartermaster.system.scan_policy import visit_mode
 
@@ -42,6 +42,9 @@ def phase_words(state):
         if state.get("state") == "active" and state.get("phase") == "independent":
             return ui_message("Independent scanning")
         if shared_applied(state) and state["uncovered_channels"]:
+            coverage = shared_coverage_snapshot(state)
+            if coverage and not coverage["uncovered_unserved_channels"]:
+                return ui_message("Some radios scan independently")
             return ui_message("Some channels unavailable")
         if state.get("state") == "active" and state.get("phase") == "shared" and \
                 state.get("independent_count_known", True) is not True:
@@ -89,6 +92,37 @@ def shared_applied(state):
 def shared_ready(state):
     """A staged or incomplete assignment is never displayed as full sharing."""
     return shared_applied(state) and state["uncovered_channels"] == 0
+
+
+def shared_operational(state):
+    """Presentation only: independent activity is not a confirmed shared assignment."""
+    if shared_ready(state):
+        return True
+    coverage = shared_coverage_snapshot(state)
+    return bool(shared_applied(state) and coverage and not coverage["uncovered_unserved_channels"])
+
+
+def coverage_rows(state):
+    """Describe independent bands separately; retain old warnings for old reports."""
+    coverage = shared_coverage_snapshot(state) if shared_applied(state) else {}
+    if not coverage:
+        value = state.get("uncovered_channels")
+        return [(ui_message("Unassigned channels"), str(value) if type(value) is int and
+                 0 <= value <= 512 else ui_message("Not reported"))]
+    rows = []
+    if coverage["uncovered_independent_channels"]:
+        # Supported bands plus a recent internal scan, not a per-channel receipt.
+        rows.append((ui_message("Independent scanning"), _bands_words(coverage["uncovered_independent_bands"])))
+    count = coverage["uncovered_unserved_channels"]
+    value = str(count)
+    if count:
+        value += " (" + _bands_words(coverage["uncovered_unserved_bands"]) + ")"
+    rows.append((ui_message("Unassigned channels"), value))
+    return rows
+
+
+def _bands_words(bands):
+    return "/".join(bands) + " GHz"
 
 
 def shared_restored(state):
@@ -173,6 +207,12 @@ def hardware_detail(state):
         if usb_recovery_words(state, detail=True):
             return usb_recovery_words(state, detail=True)
         if shared_applied(state) and state["uncovered_channels"]:
+            coverage = shared_coverage_snapshot(state)
+            if coverage:
+                if not coverage["uncovered_unserved_channels"]:
+                    return ui_message("Independent scanning") + ": " + _bands_words(coverage["uncovered_independent_bands"])
+                return ui_message("Unassigned channels") + ": %d (%s)" % (
+                    coverage["uncovered_unserved_channels"], _bands_words(coverage["uncovered_unserved_bands"]))
             return ui_message("Unassigned channels") + ": %d" % state["uncovered_channels"]
         if shared_restored(state) and failure:
             return ui_message("Independent scans restored: %s / %s") % (failure["phase"], failure["category"])

@@ -106,6 +106,8 @@ You can add your own MP3 or WAV files and pick them as tones, up to 20 sounds. E
 
 In **Alert me about**, your sounds come after the built-in tones, just before **Silent**. **Settings > My alert sounds** lists them and the kinds that play each one. **OK** plays it, **A** opens the setup page and **D** deletes it. Kinds that played a deleted sound go back to their default tone. Only add sounds you have the right to use.
 
+If a custom sound cannot be prepared in time, the alert uses a short built-in beep at the selected Tone volume. The custom selection stays saved. Playback does not wait behind background preparation of that same file. Failed files are retried after a 60-second cooldown; replacing the file permits another attempt immediately. Silent, quiet mode and the system mute still apply. Diagnostic exports include counts of custom decode failures and fallback requests, without file names. A fallback request can come from preparation as well as playback, so that counter is not a count of audible alerts.
+
 - **Settings > Alert tones** turns off Drive Alerts audio. Alerts still show on screen.
 - **Settings > Tone volume** applies to previews, Drive Alerts and Recon. Choose Loud, Kinda loud, Medium (the default), Quiet or Silent. Silent keeps the on-screen alerts. The system speaker volume and mute still apply.
 - On CardputerZero, the launcher speaker volume and the selected Tone volume work together. **Loud** uses the highest ordinary alert level; raise the launcher volume when more output is needed. Ordinary tones no longer stop getting louder above a 60% launcher setting. The fallback player uses the same tone levels. System mute stays muted. Battery, storage and GPS warnings keep their own levels.

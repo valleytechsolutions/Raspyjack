@@ -200,12 +200,13 @@ class Recon:
                                               name="recon-housekeeping")]
             source = self.cfg.get("ble_source", "auto")
             assignments = radio_choices.bluetooth_options(self.cfg)
-            if self._own_ble and self.ble is not None and (getattr(self.ble, "source", "auto") != source or
-                    getattr(self.ble, "assignments", {}) != assignments):
-                self.ble.close()
+            if self._own_ble:
                 self.ble = None
             if self.ble is None:
-                args = {"source": source} if source != "auto" else {}
+                session = self._stop
+                args = {"active": lambda: not session.is_set()}
+                if source != "auto":
+                    args["source"] = source
                 if assignments:
                     args["assignments"] = assignments
                 self.ble = BleScanner(**args)
@@ -472,7 +473,10 @@ class Recon:
                         if not admitted:
                             return
                         self.errors.pop("ble", None)
-                        self._ble_batch(seen, last_rssi)
+                        changed = self._ble_batch(seen, last_rssi)
+                        observed = getattr(scanner, "observed", None)
+                        if changed and observed is not None:
+                            observed()
                 finally:
                     try:
                         close = getattr(seen, "close", None)
@@ -501,11 +505,12 @@ class Recon:
         with self._observing() as admitted:
             if not admitted:
                 return
-            records, processed = [], 0
+            records, processed, changed = [], 0, False
             try:
                 for item in seen:
                     try:
                         if previous is None or fresh_observation(item, previous):
+                            changed = True
                             self._observe_device("ble", item, partial=partial, deferred=records)
                     except Exception:
                         faults.note("Recon, a ble device")
@@ -515,6 +520,7 @@ class Recon:
                         processed = 0
             finally:
                 self._flush_records(records)
+            return changed
 
     def _flush_records(self, records):
         # A bounded group of alerts reaches audio before storage can block, without retaining a full scan's

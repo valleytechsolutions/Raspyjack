@@ -6,15 +6,17 @@ connector; GPS retains its separate existing connection. This integration is for
 the CardputerZero image only. It does not enable Scout GPIO features on either
 Waveshare DIY image or other hosts.
 
-The GPIO FLOW transport remains an experimental Quartermaster adaptation. Use
-the reviewed firmware and host profile described by its guide; package
-installation alone does not configure the top-connector UART.
+For a new seated setup, Quartermaster 1.5.15 offers **Scout Cap Companion** with
+official PINGEQUA Companion 0.4.1. Existing GPIO FLOW2 and USB setups retain their
+separate legacy profiles. Use the firmware and host setup for the chosen profile;
+package installation alone does not configure the top connector or flash Scout.
 
 ## Documentation map
 
 | Read this for | Guide |
 | --- | --- |
 | Installation, daily use, status meanings and troubleshooting | This page |
+| Official Companion 0.4.1, detached first installation and Scanner/Hub roles | [Companion guide](../vendor/quartermaster/docs/Scout-Companion.md) |
 | Why the integration works, the fixes, source files and validation | [Scout implementation and maintainer guide](scout-cap-internals.md) |
 | Exact host setup, detached USB flashing, updates and rollback | [GPIO FLOW installation guide](../vendor/quartermaster/docs/Scout-GPIO-Flow.md) |
 | Frame formats, acknowledgement, queue limits and observation time | [GPIO FLOW2 protocol reference](../vendor/quartermaster/docs/Scout-GPIO-Protocol.md) |
@@ -23,7 +25,7 @@ installation alone does not configure the top-connector UART.
 
 ## Hardware and firmware choices
 
-The accepted seated setup uses CardputerZero with Compute Module 0 Rev 1.0,
+The earlier accepted legacy FLOW2 setup uses CardputerZero with Compute Module 0 Rev 1.0,
 kernel `6.18.39+rpt-rpi-v8`, the reviewed display and firmware-UART overlays,
 Quartermaster 1.5.7, and Scout GPIO firmware `1.3.2-scout-gpio-exp.3`. The C5 link
 runs at **38400 baud, 8N1**. A different kernel or image needs a compatibility
@@ -39,8 +41,9 @@ not every host listed by the manufacturer.
 | Scout firmware | What this integration supports | Connection during use |
 | --- | --- | --- |
 | Pingequa factory firmware | Separate factory identity/status checks; not the managed Quartermaster GPIO scanner | The specifically prepared factory-check route |
-| Quartermaster **Scout Cap USB** | Separate experimental USB node profile | Detached cap's USB connection |
-| Quartermaster **Scout Cap GPIO (experimental)** | The seated C5 scanner used in the RaspyJack tests | Top connector, cap's USB socket empty |
+| **Scout Cap Companion** (official PINGEQUA 0.4.1) | Explicit SYNC-2W v4 profile; Scanner or dedicated Hub; separate host preparation | Top connector, cap's USB socket empty |
+| Quartermaster **Legacy Scout USB** | Separate experimental USB node profile | Detached cap's USB connection |
+| Quartermaster **Legacy Scout FLOW2** | The seated C5 scanner used in the earlier RaspyJack tests | Top connector, cap's USB socket empty |
 
 All supported firmware installation and recovery paths use the detached cap's
 own USB socket. The CardputerZero can perform that USB flash itself; a PC is
@@ -49,7 +52,31 @@ or a change of firmware family erases the cap's firmware and settings, so keep
 a verified full-flash backup if those settings must be recoverable. This does
 not erase the CardputerZero's saved wardrives.
 
-## Open Scout from RaspyJack
+## Open Companion from RaspyJack
+
+1. Install Quartermaster 1.5.15 or newer, preserving its saved settings. A working
+   legacy setup is not migrated automatically.
+2. Follow the [Companion installation guide](../vendor/quartermaster/docs/Scout-Companion.md#choose-the-matching-firmware).
+   First installation selects **Scout Cap Companion** explicitly, confirms the
+   erase, and uses the detached cap's own native USB socket. The merged image is
+   not a routine update or a way to preserve the cap's settings. Keep a verified
+   backup if those settings must be recoverable.
+3. Complete the matching host preparation. With all power removed, disconnect
+   Scout USB before seating the cap. Keep Scout's USB socket empty during use.
+4. Open **Payload → reconnaissance → Quartermaster**, then **Node → My nodes →
+   Scout Cap**. The app checks the actual firmware and host profile before showing
+   a live connection. The RaspyJack Hardware page's existing passive readiness
+   display describes the legacy FLOW2 profile; it is not a Companion connection
+   test and does not own C5 or GPS.
+5. Select **Scanner** for local Wi-Fi/Bluetooth or **Hub** for wireless-node relay.
+   A dedicated Hub does not also scan locally. Check GPS and the node's live
+   counters, then use **Stop + save** before quitting back to RaspyJack.
+
+Standalone CardputerZero connection and role checks do not establish RaspyJack
+Companion handoff acceptance, remote-node relaying or a long-duration drive.
+The new merged-image first-install UI also remains separate from those checks.
+
+## Open an existing legacy FLOW2 Scout from RaspyJack
 
 1. Install Quartermaster 1.5.14 or newer using RaspyJack's Quartermaster entry or
    the CardputerZero store. If Quartermaster already works with your Scout, keep

@@ -53,10 +53,12 @@ Scout firmware preparation is a separate operation:
 3. With Scout detached and powered only through its USB socket, identify the
    actual board, save its entire 4 MB flash including settings, and verify that
    backup. Keep a copy outside the Cardputer too.
-4. Build the reviewed Companion extension for Scout Cap. Preserve the exact
-   source commit and merged image, flash it separately, and verify readback and
-   the board's startup identity. A HELLO version string alone does not prove
-   which binary is installed or whether it contains the hub extension.
+4. Obtain the reviewed official Scout Cap `v0.4.1` image through the
+   [Companion firmware guide](Scout-Companion.md#choose-the-matching-firmware).
+   It already includes the native hub contribution; a separate extension build
+   is not required. Preserve the pinned source commit and merged image, flash
+   it separately, and verify readback and the board's startup identity. A HELLO
+   version string alone does not prove which binary is installed.
 5. Place protected copies of the verified backup and candidate image on the
    Cardputer. Each file and its ancestor directories must be root-owned and
    not writable by group or others. Neither may be a symlink or hard link.

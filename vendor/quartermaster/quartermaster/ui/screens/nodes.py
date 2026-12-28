@@ -97,6 +97,8 @@ def flash_error(value):
         ui_message('Scout needs its native USB port. GPIO flashing is not supported.'),
         ui_message('This Scout needs its selected Scout firmware profile.'),
         ui_message('Detach Scout from the top connector and use only its USB socket.'),
+        ui_message("Scout Companion needs an explicit first install, which clears the Scout's settings."),
+        ui_message('This Scout Companion image requires a 4 MB ESP32-C5. Nothing was written.'),
         ui_message('Selected %s, but found %s. Nothing was written.'),
         ui_message('Unknown node firmware selection. Select the board again.'),
         ui_message('Firmware verified. Reset the board with BOOT released.'),
@@ -135,7 +137,7 @@ SCOUT_BOOT_HELP = (ui_message("Keep Scout off the top connector."), ui_message("
                    ui_message("Use the Scout's native USB socket."))
 
 
-@functools.lru_cache(maxsize=3)
+@functools.lru_cache(maxsize=4)
 def bundled_firmware(profile="standard"):
     """The version of the node firmware that came with Quartermaster."""
     try:
@@ -246,9 +248,18 @@ def node_profile(node):
     """Use a Scout's existing firmware family for updates, including older GPIO previews."""
     if node.get("board") != "scout-c5":
         return "standard"
+    if companion_firmware(node):
+        return "scout-companion"
     if "-scout-gpio" in (node.get("firmware") or "") or "gpio-flow2" in node.get("capabilities", ()):
         return "scout-gpio"
     return "scout"
+
+
+def scout_flash_options():
+    """The seated SYNC-2W target is explicit; legacy families remain separate."""
+    return [("scout-companion", ui_message("Scout Cap Companion"), ui_message("Top connector · SYNC-2W v4 · 0.4.1")),
+            ("scout", ui_message("Legacy Scout USB"), ui_message("Detached USB only · not Companion")),
+            ("scout-gpio", ui_message("Legacy Scout FLOW2"), ui_message("Old GPIO host only · not Companion"))]
 
 
 def node_firmware(node):
@@ -1041,16 +1052,18 @@ def flash_targets(app):
             continue
         port = ports.pop(os.path.realpath(node["port"]), None)
         if companion_firmware(node):
-            # No bundled Companion image exists. Do not describe a different
-            # firmware family as an update, or rediscover its USB port as blank.
-            continue
+            # The bundled image is Scout-specific. A detached native-USB Scout
+            # can be reinstalled explicitly; generic Companion boards cannot.
+            if node.get("board") != "scout-c5" or not port or not port.get("native") or not app.cardputer:
+                continue
         if node.get("board") == "scout-c5" and getattr(app, "cardputer", False) is not True:
             continue
         targets.append({"node": node["id"], "path": node["port"],
                         "native": port["native"] if port else node.get("board") != "scout-c5",
                         "title": node["name"] if node["configured"] else default_name(node),
-                        "detail": ui_message("%s to %s") % (node["firmware"], node_firmware(node)) if old_firmware(node)
-                        else ui_message("Up to date"), "mode": "update", "configured": node["configured"],
+                        "detail": ui_message("Companion · first install only") if companion_firmware(node) else
+                        ui_message("%s to %s") % (node["firmware"], node_firmware(node)) if old_firmware(node)
+                        else ui_message("Up to date"), "mode": "first" if companion_firmware(node) else "update", "configured": node["configured"],
                         "profile": node_profile(node),
                         "expected_chip": "esp32" + chip_of(node.get("board"))})
     gps = app.cfg.get("gps_source", "auto")
@@ -1146,7 +1159,8 @@ class Flashing(Screen):
     title = ui_message("FLASHING")
     refresh = 0.25
     PERMANENT = (flasher.NOT_C5, flasher.TOO_BIG, flasher.DAMAGED, flasher.NO_SERIAL, flasher.DRAGON,
-                 flasher.GPS_PORT, flasher.SCOUT_USB, flasher.SCOUT_PROFILE, SCOUT_PLATFORM)
+                 flasher.GPS_PORT, flasher.SCOUT_USB, flasher.SCOUT_PROFILE, flasher.COMPANION_FIRST,
+                 flasher.COMPANION_SIZE, SCOUT_PLATFORM)
     PERMANENT_LIKE = tuple(re.compile(re.escape(words).replace("%s", ".+").replace("%d", "[0-9]+"))
                            for words in (flasher.LOCKED, flasher.EARLY, flasher.NEWER, flasher.SMALL, flasher.NO_BUILD,
                                          flasher.CHIP_MISMATCH, flasher.SECURE_BOOT, flasher.ENCRYPTED))
@@ -1163,6 +1177,10 @@ class Flashing(Screen):
         back as a node that is in My nodes."""
         job = self.job
         if job.state != "done":
+            return "", None
+        if job.target.get("profile") == "scout-companion":
+            # Flash readback does not verify GPIO setup or a live seated link.
+            # Never offer a legacy USB node as proof that Companion is ready.
             return "", None
         real = os.path.realpath(job.path) if job.path else ""
 
@@ -1228,6 +1246,10 @@ class Flashing(Screen):
         """The lines under the bar, with their colors, while it flashes and once it is done."""
         job = self.job
         if job.state == "done":
+            if job.target.get("profile") == "scout-companion":
+                return [(ui_message("Companion firmware verified."), GREEN),
+                        (ui_message("Power host off; unplug Scout USB before seating."), MUTED),
+                        (ui_message("Then use Scout setup and Connect C5."), TEXT)]
             kind, node = self.offer(app)
             if kind == "review":
                 return [(ui_message("Firmware verified. Identity needs review."), AMBER),

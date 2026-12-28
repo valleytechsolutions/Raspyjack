@@ -43,6 +43,56 @@ for the life of the connection, and verifies the advertised board (`scout-c5`),
 factory identity, and required capabilities. A version string or saved approval
 marker is not remote attestation of the flash contents.
 
+### Choose the matching firmware
+
+For the seated Scout connection, choose **Node > Flash a node > Scout Cap Companion**.
+This installs Pingequa's official Scout Cap `v0.4.1` image for the SYNC-2W v4 host profile.
+The separately labelled **Legacy Scout USB** and **Legacy Scout FLOW2** images serve their
+older host workflows; they cannot connect through the Companion profile. Older Companion
+pre-releases such as `0.4.0-rc` also fail the current release-version check.
+
+1. Stop and save recording, close Quartermaster, power the CardputerZero fully off and
+   disconnect charging and powered accessories before detaching Scout. Preserve a verified
+   full backup first if Scout's existing firmware or settings must remain recoverable.
+2. Keep Scout detached and power it only through its own USB socket. To flash from the
+   CardputerZero, turn the host back on without Scout seated and connect Scout's native USB
+   socket to a host USB port using a data cable.
+3. Open **Node > Flash a node**, select Scout's native USB device and choose **Scout Cap
+   Companion**. Read **Install Scout Companion?** and confirm its erase warning, then confirm
+   **Scout detached?**. This first install writes the full 4 MB image and clears Scout's firmware
+   settings and pairing data.
+   It preserves Quartermaster's settings and does not configure the host GPIO route.
+4. Wait for **Companion firmware verified**. This confirms flash readback, not a live GPIO
+   connection. Power the host off, disconnect power and Scout USB, then reseat the cap.
+   Complete the separate [host migration](Scout-Companion-Migration.md) if needed. After
+   booting, use **Node > My nodes > Scout Cap > Connect C5** and check for **Live**.
+
+Keep Scout's own USB socket empty throughout seated operation. GPS uses its separate
+connection: a live C5 link does not prove a GPS fix, and a GPS fix does not prove C5 scanning.
+A host update does not migrate an existing FLOW2 installation automatically. The generic
+web flasher contains standard node images and must not be used to flash Scout.
+
+The [bundled image origin record](../quartermaster/assets/node/scout/companion/ORIGIN.md)
+identifies the upstream source, license, merged image and exact release checksums.
+
+### Scanner or Hub
+
+After connecting, choose **Role > Scanner** for local observations or **Role > Hub** for
+wireless-node forwarding. These roles are mutually exclusive: the hub does not also scan
+Wi-Fi or Bluetooth locally. A selected role is separate from live readiness.
+
+In Scanner mode, **Wi-Fi bands** offers **All supported** (2.4 and 5 GHz), **2.4 GHz only**
+or **5 GHz only**. Country limits and the host's enabled bands still apply. **Bluetooth**
+is a separate choice. These saved preferences remain the constraints for channel sharing;
+plugging or unplugging another adapter does not rewrite them. Scout cannot scan 6 GHz.
+The Hub detail page offers **Add a wireless node** only after the hub is connected and ready.
+
+The seated C5 connection and switching between Scanner and Hub have passed a short hardware
+check. That check does not establish wireless forwarding through a second node, multi-hour
+reliability or scan yield. Second-node wireless forwarding and the bundled **First install**
+handheld flow still require physical acceptance. A verified image and software tests do not
+replace those checks.
+
 ## Separate C5 and GPS connections
 
 | Function | CardputerZero pin or resource | Scout connection | Host policy |
@@ -242,10 +292,11 @@ work, then establish fresh evidence before crediting a returning C5 or leaf.
 
 Flash the Scout only while detached from the CardputerZero and connected by
 its own USB data cable. Do not dual-power it. Preserve a verified backup of
-the current firmware and settings first. A hub test requires the separately
-built Scout board image containing the hub contribution, not an arbitrary
-C5 image or the unchanged upstream release. The host setup tool neither
-downloads nor flashes firmware.
+the current firmware and settings first. A hub test uses the reviewed official
+Scout Cap `v0.4.1` image described [above](#choose-the-matching-firmware), which
+already contains the native hub contribution. No separate extension build is
+required. Use the Scout board image; a generic C5 image is not a substitute.
+The host setup tool neither downloads nor flashes firmware.
 
 After the separate host migration and firmware installation are ready for
 testing, disconnect Scout USB, fit the cap with the CardputerZero fully off,

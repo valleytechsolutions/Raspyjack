@@ -23,6 +23,38 @@ FIRMWARE = "0.4.1"
 _REQUIRED = frozenset(("wifi24", "wifi5", "compat", "noled", "espnow", "hub"))
 _OPTIONAL = frozenset(("ble", "coord1", "obsclock1"))
 _SEMVER = re.compile(r"([0-9]|[1-9][0-9]*)\.([0-9]|[1-9][0-9]*)\.([0-9]|[1-9][0-9]*)")
+FIRMWARE_MISMATCH = "Scout needs stable Companion 0.4.1 or newer. Update Scout firmware."
+CAPABILITY_MISMATCH = "Scout Companion is missing a required capability. Install the supported firmware."
+CONNECTION_FAILED = "Pingequa Companion connection failed; check its separate host profile and firmware"
+# Only fixed messages from our own checks may reach the handheld. Never display
+# a raw serial reply, OS exception, device identity, or arbitrary backend text.
+_PUBLIC_ERRORS = frozenset((
+    FIRMWARE_MISMATCH, CAPABILITY_MISMATCH,
+    "Pingequa Companion host profile is not approved",
+    "Existing Scout GPIO session must be closed before Companion migration",
+    "Scout Companion connection requires recovery",
+    "Scout GPIO link is busy",
+    "Scout power is unavailable; no GPIO connection opened",
+    "CardputerZero only", "CardputerZero model not verified",
+    "Top connector GPIO switch driver is not verified",
+    "Top connector GPIO switch is not binary",
+    "Top connector GPIO switch has an active or unknown trigger",
+    "Top connector GPIO switch state is not verified",
+    "Top connector USB mux must already be disabled",
+    "Scout power is off",
+    "FLOW2 UART still owns the Scout pins", "FLOW2 UART module is loaded",
+    "FLOW2 UART remains enabled in device tree", "FLOW2 UART driver is bound",
+    "Display SPI chip select still reserves BCM7",
+    "Secondary SPI chip select must already be disabled",
+    "Second SPI device is active",
+))
+
+
+def _connection_error(exc):
+    if isinstance(exc, ConnectionCancelled):
+        return "Scout connection was cancelled"
+    value = str(exc)
+    return value if value in _PUBLIC_ERRORS else CONNECTION_FAILED
 
 
 def _semver(value):
@@ -30,6 +62,20 @@ def _semver(value):
         return None
     matched = _SEMVER.fullmatch(value)
     return tuple(int(part) for part in matched.groups()) if matched is not None else None
+
+
+def _profile_error(profile, hello):
+    """Explain a rejected HELLO without relaxing acceptance or echoing fields."""
+    if isinstance(hello, dict):
+        version, minimum = _semver(hello.get("firmware")), _semver(profile.firmware)
+        if version is None or minimum is not None and version < minimum:
+            return FIRMWARE_MISMATCH
+        caps = hello.get("capabilities", ())
+        if isinstance(caps, (tuple, list, frozenset)) and all(type(cap) is str for cap in caps):
+            required = _REQUIRED | ({"obsclock1"} if profile.require_obsclock else set())
+            if not required <= set(caps):
+                return CAPABILITY_MISMATCH
+    return "Scout Companion firmware or hub capability is not verified"
 
 
 @dataclass(frozen=True)
@@ -116,7 +162,8 @@ class CompanionConnector:
         from quartermaster.nodes.scout_companion_transport import open_port
 
         if not self.available():
-            raise ValueError("Pingequa Companion host profile is not approved")
+            self.error, self._phase = "Pingequa Companion host profile is not approved", "failed"
+            raise ValueError(self.error)
         owner, held, powered, raw = object(), [], False, None
         self.error, self._phase = "", "preparing"
 
@@ -182,7 +229,11 @@ class CompanionConnector:
                     identity = identity_record(fields)
                 elif kind == b"H":
                     hello = hello_record(fields)
-                    if identity is None or not self.profile.matches(hello) or hello["state"] != "idle":
+                    if identity is None:
+                        raise ValueError("Scout Companion firmware or hub capability is not verified")
+                    if not self.profile.matches(hello):
+                        raise ValueError(_profile_error(self.profile, hello))
+                    if hello["state"] != "idle":
                         raise ValueError("Scout Companion firmware or hub capability is not verified")
                     hello_fields = fields
                 elif kind == b"A" and len(fields) == 5 and fields[2] == "HELLO":
@@ -209,8 +260,7 @@ class CompanionConnector:
             raise OSError("Scout Companion identity did not complete")
         except Exception as exc:
             self._phase = "cancelled" if isinstance(exc, ConnectionCancelled) else "failed"
-            self.error = "Scout connection was cancelled" if isinstance(exc, ConnectionCancelled) else \
-                "Pingequa Companion connection failed; check its separate host profile and firmware"
+            self.error = _connection_error(exc)
             try:
                 if raw is not None:
                     raw.close()

@@ -3,6 +3,7 @@
 quartermaster/assets/node/*.bin binary
 quartermaster/assets/node/scout/*.bin binary
 quartermaster/assets/node/scout/gpio/*.bin binary
+quartermaster/assets/node/scout/companion/*.bin binary
 firmware/quartermaster-node/reference/*.elf.xz binary
 # Keep pinned upstream files byte-identical to their released source.
 quartermaster/ui/sky_screens.py whitespace=-blank-at-eof

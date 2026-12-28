@@ -1,5 +1,9 @@
 # Scout Cap GPIO FLOW on CardputerZero
 
+This guide is for the **Legacy Scout FLOW2** firmware choice and its matching host setup.
+For the current Pingequa `v0.4.1` **Scout Cap Companion** choice, use the
+[Companion guide](Scout-Companion.md). Installing the app does not switch firmware families.
+
 GPIO FLOW connects the Scout Cap's ESP32-C5 to Quartermaster through the CardputerZero's top connector,
 while the cap's GPS uses its separate UART. It requires a Scout-specific Quartermaster image and a prepared
 host. The factory PINGEQUA firmware check and the detached USB node image are separate paths; see the
@@ -94,7 +98,7 @@ not Windows PowerShell commands.
    by the ordinary Quartermaster app. It does not reboot, open a UART, switch power, or apply an overlay live.
 5. Keep Scout detached. Connect its own USB-C socket by a **USB data cable** to a CardputerZero USB host port.
    Open Quartermaster and select **Node > Flash a node**, the Scout's native USB port, then
-   **Scout Cap GPIO (experimental)**. Confirm that the cap is detached. A board without Quartermaster offers
+   **Legacy Scout FLOW2**. Confirm that the cap is detached. A board without Quartermaster offers
    **Install**; for a known node switching firmware families, choose **First install**, then the GPIO image.
    Read the erase warning: either first-install path erases the cap's firmware and settings. It does not erase
    the host's saved wardrives.
@@ -102,7 +106,7 @@ not Windows PowerShell commands.
    the app's first-install flow is not a full-flash backup tool.
 6. Wait for writing and verification to complete. The flasher checks the ESP32-C5 chip, native USB route and
    selected image profile. ROM chip detection alone cannot distinguish a blank Scout from a generic C5:
-   the explicit board choice is still required. The existing **Scout Cap USB** option is the separate USB
+   the explicit board choice is still required. The existing **Legacy Scout USB** option is the separate USB
    image, not the seated GPIO image. A verified USB restart does not yet prove the GPIO connection.
 7. Close Quartermaster, unplug Scout USB, shut the host down, and move its physical power switch fully OFF.
    Seat the cap, then switch the CardputerZero ON. This manual normal boot applies the saved host setup.

@@ -246,7 +246,7 @@ class FlashJob:
         identity, firmware, verified = None, None, False
         try:
             if not self.cardputer and (self.target.get("profile") in flasher.SCOUT_PROFILES or
-                                       self.manifest in (flasher.SCOUT_MANIFEST, flasher.SCOUT_GPIO_MANIFEST)):
+                                       self.manifest in tuple(flasher.manifest_for(profile) for profile in flasher.SCOUT_PROFILES)):
                 raise flasher.FlashError(SCOUT_PLATFORM)
             if not self.cardputer:
                 # A copied manifest must not bypass the host boundary by changing its path.
@@ -280,7 +280,7 @@ class FlashJob:
                     if self.mode == "update" or not self.target.get("firmware_selected") or \
                             profile not in flasher.SCOUT_PROFILES:
                         profile = screens.node_profile(node)
-                    if self.manifest in (flasher.MANIFEST, flasher.SCOUT_MANIFEST, flasher.SCOUT_GPIO_MANIFEST):
+                    if self.manifest in (flasher.MANIFEST, *(flasher.manifest_for(p) for p in flasher.SCOUT_PROFILES)):
                         self.manifest = flasher.manifest_for(profile)
                     self.target = dict(self.target, node=node_id, profile=profile, expected_chip="esp32c5",
                                        configured=node["configured"],
@@ -289,6 +289,8 @@ class FlashJob:
                 manifest, _ = flasher.load(self.manifest, "esp32c5")
                 if manifest.get("profile") != self.target["profile"]:
                     raise flasher.FlashError(flasher.SCOUT_PROFILE)
+                if self.target["profile"] == "scout-companion" and self.mode != "first":
+                    raise flasher.FlashError(flasher.COMPANION_FIRST)
                 if not self.target.get("scout_detached"):
                     raise flasher.FlashError(flasher.SCOUT_DETACH)
             if node_id is not None:
@@ -1326,7 +1328,8 @@ class App:
         if blocked:
             return self.toast(ui_message("%s. Flashing restarts the board.") % blocked, AMBER, 4)
         node = self.nodes.node(target["node"]) if target["node"] else None
-        if node is not None and screens.nodes.companion_firmware(node):
+        companion = node is not None and screens.nodes.companion_firmware(node)
+        if companion and (node.get("board") != "scout-c5" or node.get("top_port") or not target.get("native")):
             return self.toast(ui_message("Experimental Scout link supports scan and hub controls only"), AMBER, 5)
         if node is not None and node.get("board") == "scout-c5":
             target = dict(target, profile=screens.node_profile(node), expected_chip="esp32c5")
@@ -1339,8 +1342,7 @@ class App:
                        ("esp32c6", "ESP32-C6", "2.4 GHz"),
                        ("esp32s3", "ESP32-S3", "2.4 GHz")]
             if self.cardputer:
-                options.extend((("scout", ui_message("Scout Cap USB"), ui_message("Use Scout over its USB socket")),
-                                ("scout-gpio", ui_message("Scout Cap GPIO (experimental)"), ui_message("Use Scout on the top connector"))))
+                options.extend(screens.nodes.scout_flash_options())
             initial = target.get("expected_chip", "auto")
             if target.get("profile") in flasher.SCOUT_PROFILES:
                 initial = target["profile"]
@@ -1353,6 +1355,11 @@ class App:
                 self.ask_flash(selected)
 
             return self.push(screens.Picker(ui_message("Node firmware"), options, initial, firmware))
+        if target.get("profile") == "scout-companion":
+            return self.confirm(ui_message("Install Scout Companion?"),
+                                ui_message("This erases the board and its settings. Installs Pingequa Companion 0.4.1 for "
+                                           "the top connector. Host setup is a separate step.") + " " + self.pairing_lost(target["node"]), ui_message("Install"),
+                                lambda: self.flash(dict(target, firmware_selected=True), "first"), default=1)
         if target["node"] is None:
             return self.confirm(ui_message("Install the node firmware?"), ui_message("This erases the board and its settings. It installs "
                                 "Quartermaster Node firmware and takes about a minute."), ui_message("Install"), lambda: self.flash(target, "first"),
@@ -1374,8 +1381,7 @@ class App:
                     install(mode, selected, confirm=True)
 
                 options = [("standard", ui_message("Standard ESP32-C5"), ui_message("Regular node firmware")),
-                           ("scout", ui_message("Scout Cap USB"), ui_message("Use Scout over its USB socket")),
-                           ("scout-gpio", ui_message("Scout Cap GPIO (experimental)"), ui_message("Use Scout on the top connector"))]
+                           *screens.nodes.scout_flash_options()]
                 if target.get("profile") in flasher.SCOUT_PROFILES:
                     options = options[1:]
                 return self.push(screens.Picker(ui_message("Node firmware"), options, target.get("profile", "standard"), profile))
@@ -1405,8 +1411,12 @@ class App:
         if self.flashing():
             return self.toast(ui_message("Another board is being flashed"), AMBER)
         node = self.nodes.node(target["node"]) if target["node"] else None
-        if node is not None and screens.nodes.companion_firmware(node):
+        if node is not None and screens.nodes.companion_firmware(node) and (
+                node.get("board") != "scout-c5" or node.get("top_port") or not target.get("native") or
+                target.get("profile") != "scout-companion"):
             return self.toast(ui_message("Experimental Scout link supports scan and hub controls only"), AMBER, 5)
+        if target.get("profile") == "scout-companion" and mode != "first":
+            return self.toast(screens.nodes.flash_error(flasher.COMPANION_FIRST), AMBER, 5)
         self.cancel_scout_auto()
         if node is not None and node.get("board") == "scout-c5" and (mode == "update" or
                                                                    target.get("profile") not in flasher.SCOUT_PROFILES):

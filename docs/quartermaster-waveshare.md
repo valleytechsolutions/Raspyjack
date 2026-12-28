@@ -99,6 +99,10 @@ restart, after all recordings have saved and apps have closed, also restarts it 
 Do not reboot or restart the helper during recording. An idle socket with an inactive service is normal: the service
 starts when the app first needs it. Updating the app does not replace the OS kernel or its regulatory policy.
 
+## Recovery and channel status in 1.5.15
+
+The update retains RaspyJack's display configuration and ownership handoff. Bluetooth recovery, bounded scan-timeout handling and custom-alert cleanup run within Quartermaster; they do not restart NetworkManager or change saved settings. Channel status separates recent independent internal activity from controlled assignments and keeps genuinely unserved bands visible. The internal activity is capability evidence, not proof that each channel was received. Both Waveshare profiles retain their physical acceptance limits. Scout Cap and its GPIO firmware options remain CardputerZero-only.
+
 ## USB recovery and the experimental AIO profile
 
 The 1.5.14 bundle adds bounded recovery for qualifying disconnected USB scan stalls and balances controlled shares using repeated successful full-sweep timings. It retains regulatory and selected-band limits, the independent internal internet radio and saved Monitor settings. Recovery requires a successful full sweep before shared coverage is claimed again; it never restarts NetworkManager, reloads a driver or power-cycles USB. An Auto radio may resume ordinary independent scanning after confirmed reservation cleanup, while explicit band selections remain enforced. These software paths do not resolve every physical connection, power or firmware fault.

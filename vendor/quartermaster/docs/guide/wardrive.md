@@ -227,6 +227,16 @@ The pictures show a wardrive and its **K3** list. The 1.44inch HAT is drawn at t
 | <img src="../screens/diy/128/wardrive.png" width="256" alt="A wardrive on the 1.44inch HAT: timer, GPS fix, Wi-Fi, Bluetooth and combined total"> | <img src="../screens/diy/240/wardrive.png" width="240" alt="A wardrive on the 1.3inch HAT: timer, GPS fix, Wi-Fi, Bluetooth and combined total"> |
 | <img src="../screens/diy/128/actions.png" width="256" alt="The K3 list during a wardrive on the 1.44inch HAT: Filter, Alerts and Pan details"> | <img src="../screens/diy/240/actions.png" width="240" alt="The K3 list during a wardrive on the 1.3inch HAT: Filter, Alerts and Pan details"> |
 
+### Bluetooth discovery recovery
+
+Quartermaster keeps its own private BlueZ discovery session open while collecting Bluetooth observations. If no local observation changes for 60 seconds, it can release and reopen that session without stopping Wi-Fi scanning or GPS. This is a limited recovery attempt, not proof that the controller failed: a quiet location or repeated identical advertisements can also produce unchanged cached observations.
+
+There is at most one renewal per uninterrupted quiet stretch, at least five minutes between renewals, and at most three quiet renewals in one recording or Recon session. A successful discovery request does not refill that budget. New observation evidence can rearm the quiet-stretch check, but unchanged cached devices cannot. Reception and recording filters are separate, so a weak signal or an observation excluded by your settings can still establish activity.
+
+Recovery retains the chosen controller and checks its identity, power and block state. It does not unblock Bluetooth, restart the system Bluetooth service, cycle controller power, change Wi-Fi channel assignments, or change Monitor or GPS settings. Stopping a drive cancels recovery; a late Bluetooth call must finish releasing its session before another mode can own the radios. The Bluetooth service or controller can still require separate diagnosis if renewing discovery does not restore reception.
+
+Export **Settings > Diagnostics** to include `bluetooth_recovery`. Saved drive performance reports retain the same state and attempt counts. `quiet` means no changed local observations were seen, `restart_failed` means a renewal was refused or failed, and `limited` means the quiet-renewal budget is exhausted. `discovery_active` reports whether Quartermaster currently owns a discovery session; it does not prove that advertisements are arriving. No Bluetooth names, addresses or payloads are included in these recovery fields.
+
 ### Stopping on a Pi
 
 The stop question shows one choice at a time, with what that choice does. **Stop + save** comes first, so **OK** again saves the drive. Move the joystick right for **Stop, don't save**, and left for **Cancel**. When the text is long, move the joystick up and down to read all of it.

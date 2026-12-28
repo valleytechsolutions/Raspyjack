@@ -160,12 +160,26 @@ this count. The hub's own detail screen shows how many wireless nodes are connec
 Scout support is exclusive to the **CardputerZero image**. Waveshare DIY, R36Max and other hosts keep the standard
 ESP32 node options and do not offer the Scout profile. A known Scout cannot fall back to a standard image there.
 
-Quartermaster 1.5.7 offers two separate Scout firmware choices in **Node > Flash a node**:
-**Scout Cap USB** for detached USB node operation, and **Scout Cap GPIO (experimental)** for seated C5 data
-through the top connector. Both images are flashed through the Scout's own USB socket while the cap is detached.
-Power the CardputerZero fully off before detaching the cap. To use the CardputerZero as the USB flashing host,
-power it back on with the cap still detached; a PC is not required.
-GPIO-only flashing is not supported.
+For the current seated connection, choose **Node > Flash a node > Scout Cap Companion**.
+It installs Pingequa's official Scout Cap `v0.4.1` firmware for the SYNC-2W v4 host profile.
+Follow the [Companion guide](../Scout-Companion.md#choose-the-matching-firmware) for detached native-USB
+flashing, the explicit first-install erase, separate host migration and **Connect C5**. Keep Scout's own
+USB socket empty while seated. GPIO flashing is not supported.
+
+A connected Scout uses **Role > Scanner** for local Wi-Fi and optional Bluetooth, or **Role > Hub** for a
+dedicated wireless relay. It cannot do both at once. In Scanner mode, choose **All supported** (2.4 and
+5 GHz), **2.4 GHz only** or **5 GHz only**, then choose Bluetooth separately. Country limits, global bands
+and saved per-node choices constrain automatic channel sharing. No ESP32-C5 can receive a 6 GHz share.
+The Hub page offers **Add a wireless node** when it is connected and ready. A saved role is not proof
+of live readiness. Second-node forwarding and the bundled first-install handheld flow remain unverified
+on physical hardware; see the Companion guide for the current acceptance limits.
+
+#### Legacy Scout profiles
+
+**Legacy Scout USB** is the detached USB node profile. **Legacy Scout FLOW2** is the older seated GPIO
+profile described below. Both require their matching host workflow and cannot connect through the
+Companion host. First installation uses Scout's native USB while detached and clears its firmware
+settings. Power off and disconnect powered accessories before detaching or reseating Scout.
 
 For seated operation, follow the [first-installation guide](../Scout-GPIO-Flow.md#first-installation-on-cardputerzero).
 It covers the explicit read-only setup check, enabling the reviewed host configuration, USB flashing and

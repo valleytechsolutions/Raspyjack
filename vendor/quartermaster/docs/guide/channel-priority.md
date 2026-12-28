@@ -85,6 +85,36 @@ This preference does not omit other channels or force a radio beyond its capabil
 If a participant receives an empty share, it waits rather than interpreting that empty list as an
 unrestricted scan. Unsupported and independently scanning radios remain distinguished from shared radios.
 
+## After an adapter or node is removed
+
+During Wardrive or Recon, the coordinator rebuilds controlled shares when an eligible receiver leaves
+or returns. Surviving receivers receive only frequencies their hardware and saved settings allow.
+A C5 remains limited to 2.4 and 5 GHz; a dual-band USB adapter cannot take over 6 GHz. Fresh matching
+receipts confirm a new share. Keeping coverage during this handoff can briefly overlap old and new
+assignments. Once settled, controlled shares are distinct. Reassignment does not reset saved bands,
+Monitor selection, GPS settings or the independent internal connection.
+
+The Hardware card distinguishes that controlled plan from independently scanning built-in Wi-Fi:
+
+- **Independent scanning: 2.4 GHz** means a currently eligible internal radio has completed a recent
+  independent scan and supports residual channels in that band. It is not a channel assignment or
+  evidence that every 2.4 GHz channel was visited. Internal overlap remains possible.
+- **Unassigned channels: 59 (6 GHz)** is an example of channels still lacking an eligible controlled
+  radio or fresh independent capability. The count and bands depend on the enabled frequencies.
+  The warning remains visible when internal 2.4 GHz is active but no available radio supports 6 GHz.
+- **Applying channel shares** or **Reassigning channels** means the handoff is still in progress;
+  a previous independent receipt does not make that transition complete.
+
+A scan completion is treated as recent for less than 45 seconds and must still belong to the same
+present, enabled internal radio. An error, removal, disabled setting or expired receipt retracts the
+independent explanation. A supported band by itself never hides the warning. A radio that supports
+only part of a band can leave other channels in that same band unassigned.
+
+Expanded Performance rows list independent bands separately from the remaining unassigned count.
+Diagnostics retain the original outside-shared-plan count and the bounded independent/unserved split
+for investigation. Older or incomplete reports retain the original warning. These statuses describe
+current scheduling evidence and receiver capability; none guarantees reception of a network.
+
 ## Full + popular with two USB adapters
 
 The mixed choice selects one stable eligible USB participant for revisits when at least two USB radios

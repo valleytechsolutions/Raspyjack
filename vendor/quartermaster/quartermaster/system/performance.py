@@ -10,8 +10,9 @@ import threading
 import time
 
 from quartermaster import __version__
+from quartermaster.system.bluetooth_health import snapshot as bluetooth_snapshot
 from quartermaster.system.process_health import ProcessHealth
-from quartermaster.system.scan_status import SCAN_OUTCOMES, FAILURE_CATEGORIES, checked_failure
+from quartermaster.system.scan_status import SCAN_OUTCOMES, FAILURE_CATEGORIES, SCAN_FAILURE_PHASES, checked_failure
 
 MAX_RADIOS = 16
 MAX_BYTES = 64 * 1024
@@ -49,6 +50,9 @@ def usb_stall_snapshot(status):
         cause = row.get("last_failure")
         if isinstance(cause, str) and cause in FAILURE_CATEGORIES:
             item["last_failure"] = cause
+        phase = row.get("last_failure_phase")
+        if isinstance(phase, str) and phase in SCAN_FAILURE_PHASES:
+            item["last_failure_phase"] = phase
         out.append(item)
     return out
 
@@ -68,6 +72,39 @@ def shared_recovery_snapshot(status):
     remaining = status.get("recovery_remaining_seconds")
     if type(remaining) in (int, float) and 0 <= remaining <= 300 and math.isfinite(remaining):
         out["recovery_remaining_seconds"] = round(remaining, 1)
+    return out
+
+
+def shared_coverage_snapshot(status):
+    """Keep complete residual classifications, never infer exact internal airtime."""
+    if not isinstance(status, dict) or status.get("policy") != "shared":
+        return {}
+    keys = ("uncovered_channels", "uncovered_independent_channels", "uncovered_unserved_channels")
+    counts = [status.get(key) for key in keys]
+    if not all(type(value) is int and 0 <= value <= MAX_FREQUENCIES for value in counts):
+        return {}
+    if counts[1] + counts[2] != counts[0]:
+        return {}
+    fresh = status.get("internal_scan_fresh_count")
+    if type(fresh) is not int or not 0 <= fresh <= 32:
+        return {}
+    internal, independent = status.get("internal_scan_independent_count"), status.get("independent_participant_count")
+    if fresh and (type(internal) is not int or not fresh <= internal <= 32 or
+                  type(independent) is not int or not fresh <= independent <= 64 or
+                  status.get("independent_count_known", True) is not True):
+        return {}
+    if counts[1] and not fresh:
+        return {}
+    out = {keys[1]: counts[1], keys[2]: counts[2], "internal_scan_fresh_count": fresh}
+    for key, count in (("uncovered_independent_bands", counts[1]), ("uncovered_unserved_bands", counts[2])):
+        bands = status.get(key)
+        if not isinstance(bands, (tuple, list)) or len(bands) > 3 or \
+                any(type(band) is not str or band not in ("2.4", "5", "6") for band in bands):
+            return {}
+        if tuple(bands) != tuple(band for band in ("2.4", "5", "6") if band in bands) or \
+                bool(bands) != bool(count) or len(bands) > count:
+            return {}
+        out[key] = tuple(bands)
     return out
 
 
@@ -118,6 +155,7 @@ def channel_priority_snapshot(status):
         if status.get("independent_count_known", True) is not True:
             out["independent_count_known"] = False
             out.pop("independent_participant_count", None)
+        out.update(shared_coverage_snapshot(status))
     if status.get("phase") in ("full", "priority"):
         out["phase"] = status["phase"]
     for key in ("full_sweeps", "priority_sweeps", "priority_passes", "history_channels"):
@@ -213,6 +251,10 @@ def _report(found):
         priority = channel_priority_snapshot(found["channel_priority"])
         if priority is not None:
             clean["channel_priority"] = priority
+    if "bluetooth_recovery" in found:
+        status = bluetooth_snapshot(found["bluetooth_recovery"])
+        if status is not None:
+            clean["bluetooth_recovery"] = status
     if "process" in found:
         if not isinstance(found["process"], dict):
             raise ValueError("Invalid process measurements")

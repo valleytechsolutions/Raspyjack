@@ -11,6 +11,13 @@ Quartermaster 1.5.7 also includes a separate GPIO FLOW node connection and expli
 CardputerZero host; installing the application alone does not create the GPIO UART. The application version,
 Scout firmware profile and host boot setup are separate choices.
 
+For the current seated connection, use **Scout Cap Companion** in **Node > Flash a node**.
+It installs the official Pingequa Scout Cap `v0.4.1` image. Start with the
+[Companion installation and role guide](Scout-Companion.md#choose-the-matching-firmware).
+**Legacy Scout USB** and **Legacy Scout FLOW2** are separately labelled firmware families;
+select them only for their matching older host workflows. First installation erases Scout
+settings, requires detached native USB and does not migrate the host configuration.
+
 The following table describes the available paths and their acceptance status.
 
 | Connection and firmware | Available in Quartermaster | Hardware acceptance |
@@ -30,15 +37,15 @@ check and a 6 minute 6 second mixed-adapter recording with the Scout seated and 
 The saved output cannot attribute individual WiGLE rows to Scout, and this short check does not establish
 wireless hub performance or long-term reliability.
 
-For a seated Quartermaster node, start with the [GPIO FLOW guide](Scout-GPIO-Flow.md). For a factory-firmware
-check without reflashing, use the steps below. The released USB image and FLOW profile are separate; an
-ordinary USB node update does not convert a Scout into a GPIO node.
+For an existing legacy FLOW2 node, retain the [GPIO FLOW guide](Scout-GPIO-Flow.md). For a factory-firmware
+check without reflashing, use the steps below. The USB, FLOW2 and Companion profiles are separate; an
+ordinary USB node update does not convert a Scout into a different host profile.
 
-The GPIO guide includes [first installation using the CardputerZero itself](Scout-GPIO-Flow.md#first-installation-on-cardputerzero),
+The legacy FLOW2 guide includes [first installation using the CardputerZero itself](Scout-GPIO-Flow.md#first-installation-on-cardputerzero),
 updates, recovery and disabling the host setup. Flashing uses a USB data cable while detached; after setup,
 normal C5 data and GPS use the top connector with Scout USB unplugged.
 
-The alternative [Pingequa Companion integration](Scout-Companion.md) uses
+The current optional [Pingequa Companion integration](Scout-Companion.md) uses
 **SYNC-2W v4** with released `esp32-c5-companion v0.4.1`
 (`b529da7fcae00802cc6e989720292a28fb4833b4`) and remains opt-in so existing
 FLOW2 installations are never modified automatically. On a CardputerZero host
@@ -151,23 +158,23 @@ The manufacturer's [Scout firmware repository](https://github.com/pingequalab/sc
 [official Scout web flasher](https://flash.pingequa.com/devices/scout-cap) document its factory firmware and recovery.
 Flashing is a separate operation. You can skip it for this check.
 
-## Install the experimental Quartermaster USB node image
+## Install the legacy Quartermaster USB node image
 
-Use this path when testing Quartermaster's separate node firmware over USB. First installation replaces the
+Use **Legacy Scout USB** when testing Quartermaster's separate node firmware over USB. First installation replaces the
 factory C5 firmware and settings. Factory-firmware identification and seated GPS use do not require this step.
 The bundled Scout node image is `1.3.1-scout.1`; physical acceptance of this exact image remains open.
 
 1. Power off the CardputerZero, disconnect its power, remove the Scout from the top connector and connect only the Scout's C5 USB socket to the flashing host. Keep it detached throughout USB flashing and USB node operation.
-2. Open **Node > Flash a node**, choose the Scout's native USB serial port, then select **Scout Cap USB**. This label identifies the Scout-specific USB image.
+2. Open **Node > Flash a node**, choose the Scout's native USB serial port, then select **Legacy Scout USB**. This label identifies the Scout-specific legacy USB image.
 3. The flasher checks the ROM-reported chip. The Scout profile requires an ESP32-C5 and native USB; selecting it cannot override a different detected chip. GPS-marked ports are refused before flashing. Failure screens identify the stage and reason.
 4. After writing and verifying, let the board restart. The native-USB C5 path uses a full-system watchdog reset. If the flasher says it is verified but the node still does not appear, keep it detached from the CardputerZero, unplug its USB for five seconds, and reconnect. Add it under **Node > My nodes**. It should identify as **Scout Cap**, with the node firmware version from the selected Scout image.
 5. For USB node communication, keep the Scout detached and attach its C5 USB socket to a CardputerZero USB host port. Use a separate GPS source for this detached arrangement. To reseat the Scout for its existing GPS connection, power everything off and unplug the Scout USB cable first.
-6. This USB image does not provide C5 data through the top connector. The separate [GPIO FLOW image and host setup](Scout-GPIO-Flow.md) are required for seated node operation. Keep the GPS configuration that already works when reseated; check Hardware for a fresh fix and verify logged positions before relying on it.
+6. This legacy USB image does not provide C5 data through the top connector. For the current seated connection, use the separate [Scout Cap Companion image and host setup](Scout-Companion.md#choose-the-matching-firmware). Existing FLOW2 installations retain their [Legacy Scout FLOW2 image and host setup](Scout-GPIO-Flow.md). Keep the GPS configuration that already works when reseated; check Hardware for a fresh fix and verify logged positions before relying on it.
 
 An unknown USB port cannot distinguish a blank Scout from another native USB C5. Select the Scout profile explicitly for its first install. Once identified as a Scout, updates use its separate image automatically. The generic web flasher continues to offer the standard node images; it is not a Scout installer.
 
 If the Scout already runs generic Quartermaster C5 firmware, select it in **Flash a node**, choose **First install**,
-then choose **Scout Cap USB** and confirm the erase. This deliberately replaces its firmware and settings.
+then choose **Legacy Scout USB** and confirm the erase. This deliberately replaces its firmware and settings.
 Ordinary **Update** keeps the existing profile and settings. Once the node identifies as Scout, its app flashing
 flow retains the Scout profile, including when USB discovery finishes after the port list was opened.
 

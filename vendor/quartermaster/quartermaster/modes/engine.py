@@ -24,6 +24,7 @@ from quartermaster.logbook.wifi_names import NameHistory
 from quartermaster.lora import mesh, sx1262
 from quartermaster.radio import autoconnect, deepscan, managed_scan, selected_scan, shared_scan
 from quartermaster.radio.ble import BleScanner, fresh_observation, poll_delay
+from quartermaster.system.bluetooth_health import snapshot as bluetooth_snapshot
 from quartermaster.radio.wifi import ScanUnavailable, WifiFleet
 from quartermaster.system import faults, hardware, ownership, performance, powerguard, radio_choices
 from quartermaster.system.config import ignoring, is_mac
@@ -145,6 +146,8 @@ def _compact(journal, names=None, selected=None, finished=None):
 
 _recovering = threading.Lock()
 _writing = set()
+_ble_stopping = set()
+_ble_stopping_lock = threading.Lock()
 
 
 def ignored_names(items):
@@ -412,6 +415,10 @@ class Wardrive:
         self._bands = BANDS.get(self.cfg.get("wifi_bands", "all"))
         self._stop = threading.Event()
         self._threads = []
+        self._ble_thread = None
+        self._ble_finished = threading.Event()
+        self._ble_finished.set()
+        self._radio_release_pending = False
         self._lock = threading.RLock()
         self._scout = _ScoutSession(self, scout, display_profile == "cardputer" and not self.lora_only and
                                    self.cfg.get("wifi", True))
@@ -449,6 +456,9 @@ class Wardrive:
     def start(self):
         if self.state == "running":
             return
+        with _ble_stopping_lock:
+            if _ble_stopping or not self._ble_finished.is_set():
+                raise RuntimeError("Bluetooth is still stopping. Try again shortly.")
         self.logs.mkdir(parents=True, exist_ok=True, mode=0o700)
         for leftover in self.logs.glob(".*.summary.csv*"):
             try:
@@ -501,7 +511,12 @@ class Wardrive:
         with self._fixes_lock:
             self._local_fix_coverage = _LocalFixCoverage()
         self.write_fault = ""
-        self._stop.clear()
+        # A late scan retains its old stop token; a new drive never clears it.
+        self._stop = threading.Event()
+        self._ble_thread = None
+        self._ble_finished = threading.Event()
+        self._ble_finished.set()
+        self._radio_release_pending = False
         self._closed_scan_roles = None
         self._closed_selected_scans = None
         self._popular_channels = None
@@ -541,16 +556,17 @@ class Wardrive:
         if self.cfg.get("ble", True):
             source = self.cfg.get("ble_source", "auto")
             assignments = radio_choices.bluetooth_options(self.cfg)
-            if self._own_ble and self.ble is not None and (getattr(self.ble, "source", "auto") != source or
-                    getattr(self.ble, "assignments", {}) != assignments):
-                self.ble.close()
+            if self._own_ble:
+                # Owned scanners carry a cancellation callback for exactly one drive.
                 self.ble = None
             if self.ble is None:
+                session = self._stop
+                active = lambda: not session.is_set()
                 if self.display_profile == "r36max":
                     from quartermaster.radio.broadcom_recovery import BroadcomRecovery
-                    args = {"recovery": BroadcomRecovery(active=lambda: not self._stop.is_set())}
+                    args = {"recovery": BroadcomRecovery(active=active), "active": active}
                 else:
-                    args = {}
+                    args = {"active": active}
                 if source != "auto":
                     args["source"] = source
                 if assignments:
@@ -558,7 +574,11 @@ class Wardrive:
                 if self.display_profile == "cardputer" and source == "auto":
                     args["prefer_internal"] = True
                 self.ble = BleScanner(**args)
-            self._threads.append(threading.Thread(target=self._ble_loop, daemon=True, name="ble"))
+            self._ble_finished.clear()
+            self._ble_thread = threading.Thread(target=self._ble_worker,
+                                                args=(self._stop, self.ble, self._ble_finished), daemon=True,
+                                                name="ble")
+            self._threads.append(self._ble_thread)
         for thread in self._threads:
             thread.start()
         self._scout.start(self._bands)
@@ -1219,12 +1239,24 @@ class Wardrive:
         self.stop(save=False)
 
     def _release_radios(self):
-        if self._owns_radios:
-            ownership.release("wardrive")
-            self._owns_radios = False
+        with self._lock:
+            if self._owns_radios:
+                if not self._ble_finished.is_set():
+                    self._radio_release_pending = True
+                    with _ble_stopping_lock:
+                        _ble_stopping.add(self._ble_finished)
+                    return
+                ownership.release("wardrive")
+                self._owns_radios = False
+                self._radio_release_pending = False
+                with _ble_stopping_lock:
+                    _ble_stopping.discard(self._ble_finished)
 
     def _stop_sources(self):
         self._stop.set()
+        if not self._ble_finished.is_set():
+            with _ble_stopping_lock:
+                _ble_stopping.add(self._ble_finished)
         self._scout.stop()
         with self._staged:
             pass
@@ -1253,8 +1285,11 @@ class Wardrive:
             _stop_source("Stopping aircraft reception", self.aircraft.stop)
         if self.mesh is not None:
             _stop_source("Stopping LoRa reception", self.mesh.stop)
-        if self.ble is not None:
-            _stop_source("Stopping Bluetooth scans", self.ble.close)
+        if self._ble_thread is None or self._ble_thread.ident is None:
+            # A constructor/start failure never reached the worker's finalizer.
+            if self.ble is not None:
+                _stop_source("Stopping Bluetooth scans", self.ble.close)
+            self._ble_finished.set()
         if self.watch is not None:
             self._unhook(self.watch)
             _stop_source("Stopping drive alerts", self.watch.stop)
@@ -1352,6 +1387,10 @@ class Wardrive:
         priority = performance.channel_priority_snapshot(self._channel_priority_status())
         if priority is not None:
             found["channel_priority"] = priority
+        recovery = getattr(self.ble, "recovery_status", None)
+        status = bluetooth_snapshot(recovery()) if callable(recovery) else None
+        if status is not None:
+            found["bluetooth_recovery"] = status
         self._performance_report = found
         try:
             for log in self.log_paths or ([self._local_log] if self._local_log is not None else []):
@@ -1360,7 +1399,14 @@ class Wardrive:
             faults.note("Saving drive performance")
 
     def performance_status(self):
-        return self._performance_report or self.performance.snapshot()
+        if self._performance_report:
+            return self._performance_report
+        found = self.performance.snapshot()
+        recovery = getattr(self.ble, "recovery_status", None)
+        status = bluetooth_snapshot(recovery()) if callable(recovery) else None
+        if status is not None:
+            found["bluetooth_recovery"] = status
+        return found
 
     def _throw_away(self):
         """Remove everything this wardrive put on disk. Only names this wardrive made are touched. What could not
@@ -1750,22 +1796,41 @@ class Wardrive:
                 self.skipped_no_fix += 1
             return "filtered" if ignored else "with_fix" if fix is not None else "without_fix", new and not ignored
 
-    def _ble_loop(self):
+    def _ble_worker(self, session, scanner, finished):
+        try:
+            self._ble_loop(session, scanner)
+        finally:
+            # An outstanding BlueZ call can acquire discovery after Stop was pressed.
+            # Close only when it settles, keeping other modes out until cleanup finishes.
+            _stop_source("Stopping Bluetooth scans", scanner.close)
+            with self._lock:
+                finished.set()
+                if self._radio_release_pending:
+                    self._release_radios()
+
+    def _ble_loop(self, session=None, scanner=None):
+        session = self._stop if session is None else session
+        scanner = self.ble if scanner is None else scanner
         interval = self.cfg.get("ble_interval", 1.0)
         last_rssi, waited = {}, True
-        while not self._stop.is_set():
+        while not session.is_set():
             began = time.monotonic()
             retry = False
             try:
-                scan = getattr(self.ble, "iter_scan", None) or self.ble.scan
+                scan = getattr(scanner, "iter_scan", None) or scanner.scan
                 seen = scan()
                 try:
+                    if session.is_set():
+                        return
                     self.ble_error = ""
                     self._listening(True)
                     if waited and not self.waiting:
                         last_rssi.clear()
                     waited = self.waiting
-                    self._ble_sink(seen, last_rssi)
+                    changed = self._ble_sink(seen, last_rssi)
+                    observed = getattr(scanner, "observed", None)
+                    if changed and observed is not None:
+                        observed()
                 finally:
                     close = getattr(seen, "close", None)
                     try:
@@ -1776,17 +1841,21 @@ class Wardrive:
                         # and any legacy result list before the next poll wait.
                         seen = close = None
             except ScanUnavailable as exc:
+                if session.is_set():
+                    return
                 self.ble_error = str(exc)
                 self._listening(False)
                 retry = True
             except Exception:
+                if session.is_set():
+                    return
                 faults.note("Bluetooth scan")
                 self.ble_error = "Bluetooth scan failed. Trying again."
                 self._listening(False)
                 retry = True
             # Leave the exception scope before waiting: its traceback can own
             # a complete scan batch even after the explicit iterator is closed.
-            self._stop.wait(5 if retry else poll_delay(interval, began, time.monotonic()))
+            session.wait(5 if retry else poll_delay(interval, began, time.monotonic()))
 
     def _listening(self, on):
         watch = self.watch
@@ -1841,6 +1910,8 @@ class Wardrive:
                                observed_at=observed)
             except Exception:
                 faults.note("Logging a Bluetooth device")
+
+        return bool(admitted)
 
     def _ble_admit(self, item, last_rssi, *, notify=True):
         mac = item["address"]

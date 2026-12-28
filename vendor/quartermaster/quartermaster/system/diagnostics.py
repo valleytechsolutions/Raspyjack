@@ -5,6 +5,7 @@ import re
 import resource
 
 from quartermaster import __version__
+from quartermaster.system.bluetooth_health import snapshot as bluetooth_snapshot
 from quartermaster.system.scan_status import checked_failure
 from quartermaster.system import config, faults, performance
 from quartermaster.system.clock_health import ClockStatus
@@ -13,7 +14,8 @@ FILE = "quartermaster-diagnostics.json"
 SETTINGS = frozenset(("deep_scan", "deep_scan_all", "deep_scan_plan", "direct_scan", "radio_tuning",
                       "wifi_adapters", "wifi_bands", "ble_adapter", "ble", "log_rows", "gps_max_hdop",
                       "power_guard", "usb_warn_ma", "wifi_channel_priority"))
-AUDIO_COUNTS = ("pending", "coalesced", "expired", "played", "failures")
+AUDIO_COUNTS = ("pending", "coalesced", "expired", "played", "failures",
+                "custom_decode_failures", "custom_fallbacks")
 USB_CONNECTION_STATES = ("pending", "held", "already-blocked", "connected", "unmanaged", "unavailable",
                          "user-override", "error", "restore-pending", "restored")
 WIFI_ROLE_STATES = ("pending", "all-bands", "5+6", "helper-unavailable", "waiting-for-reservation",
@@ -96,6 +98,11 @@ def collect(cfg, adapters, drive=None, clock=None, player=None, recon=None):
                 found["wifi_allocation"] = {"state": state}
     source = max((s for s in (drive, recon) if s is not None),
                  key=lambda s: getattr(s, "state", "") in ("running", "stopping"), default=None)
+    recovery = getattr(getattr(source, "ble", None), "recovery_status", None)
+    if callable(recovery):
+        status = bluetooth_snapshot(recovery())
+        if status is not None:
+            found["bluetooth_recovery"] = status
     priority = channel_priority_status(source)
     if priority is not None:
         found["channel_priority"] = priority

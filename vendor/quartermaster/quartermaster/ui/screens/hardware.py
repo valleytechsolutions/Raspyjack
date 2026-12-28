@@ -138,10 +138,10 @@ class Hardware(Screen):
                     card.update(detail=unavailable, detail_color=AMBER, availability_hint=True)
             cards.append(card)
         if app.cfg.get("wifi_channel_priority", "auto") in ("auto", "popular", "coordinated", "shared"):
-            from quartermaster.ui.channel_priority import hardware_detail, phase_words, recovery_badge, shared_ready, state_words
+            from quartermaster.ui.channel_priority import hardware_detail, phase_words, recovery_badge, shared_operational, state_words
             interface = priority.get("interface", "")
             interface = interface if isinstance(interface, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", interface) else ""
-            active = shared_ready(priority) if priority.get("policy") == "shared" else priority.get("state") == "active"
+            active = shared_operational(priority) if priority.get("policy") == "shared" else priority.get("state") == "active"
             explained = active or bool(priority.get("failure_phase")) or priority.get("policy") in ("coordinated", "shared") or \
                 priority.get("reason") == "Preparing popular channels; ordinary scans continue"
             cards.append({"tag": "WIFI", "color": GOLD, "title": ui_message("Channel priority") +
