@@ -4,7 +4,7 @@ import time
 
 from quartermaster.system.language import message as ui_message
 from quartermaster import __version__
-from quartermaster.aircraft import hackrf
+from quartermaster.aircraft import adsbee, hackrf
 from quartermaster.alerts import recon
 from quartermaster.online import accounts
 from quartermaster.system import config, hardware
@@ -50,7 +50,7 @@ class Settings(Screen, ListMixin):
                "drive_alerts": ui_message("Warns you about the devices you pick while you wardrive."),
                "drive_alert_again": ui_message("When a moving device may alert again. Fixed cameras alert once.")}
 
-    def __init__(self, diy=False, *, updates=True, waveshare=False, cardputer=False, pi_aio=False):
+    def __init__(self, diy=False, *, updates=True, waveshare=False, cardputer=False, pi_aio=False, scout_factory=False):
         self.index, self.top = 1, 0
         self._helper = None
         self.items = []
@@ -60,11 +60,19 @@ class Settings(Screen, ListMixin):
             self.items.append((None, section, None, ""))
             if not diy:
                 for entry in entries:
+                    if cardputer is True and entry[0] == "top_usb":
+                        self.items.append(("top_connector", ui_message("Top connector"), None,
+                                           ui_message("USB board, Scout GPIO and C5 Serial. Power off before changing hardware.")))
+                        continue
+                    if cardputer is True and entry[0] == "top_port":
+                        continue  # UART control lives on the same connector page.
                     self.items.append(entry)
                     if cardputer is True and entry[0] == "top_board_status":
-                        self.items.append(("scout_status", ui_message("Scout Cap status"), None,
-                                           ui_message("Check Scout factory firmware through the top connector or detached USB.")))
-                        self.items.append(config.SCOUT_SCAN_SETTING)
+                        self.items.append(("scout_status", "Scout Cap", None,
+                                           ui_message("GPIO link") + " · " + ui_message("Wi-Fi bands") +
+                                           " · " + ui_message("Bluetooth")))
+                        if scout_factory is True:
+                            self.items.append(config.SCOUT_SCAN_SETTING)
                 continue
             for key, label, choices, help_line in entries:
                 if key in ("gps_power", "top_port", "top_usb", "top_board", "top_board_status", "top_module",
@@ -88,6 +96,9 @@ class Settings(Screen, ListMixin):
 
     @staticmethod
     def value(app, key):
+        if key == "top_connector":
+            from quartermaster.ui.top_connector import setting_word
+            return setting_word(app)
         if getattr(app, "companion_top_reserved", False) and key in ("top_usb", "top_board", "top_module"):
             return ui_message("Paused")
         if app.cfg.get("deep_scan") == "debug" and key in Settings.DEBUG_OVERRIDES:
@@ -95,6 +106,9 @@ class Settings(Screen, ListMixin):
         if key == "adsb_hackrf_serial":
             serial = app.cfg.get(key, "")
             return "…" + serial[-8:] if serial else ui_message("Only connected HackRF")
+        if key == "adsb_adsbee_serial":
+            serial = app.cfg.get(key, "")
+            return "…" + serial[-8:] if serial else ui_message("Only connected ADSBee")
         if key == "system_clock":
             from quartermaster.ui.screens.system_clock import clock_label
             return clock_label(app)
@@ -177,7 +191,7 @@ class Settings(Screen, ListMixin):
                 return ui_message("the wardrive")
             if getattr(app.recon, "state", "") == "stopping":
                 return ui_message("Recon")
-        if key in ("adsb_source", "adsb_hackrf_serial") and app.sky is not None:
+        if key in ("adsb_source", "adsb_hackrf_serial", "adsb_adsbee_serial") and app.sky is not None:
             return ui_message("the aircraft viewer")
         if app.wardriving and key in self.WHILE_SCANNING:
             return ui_message("the wardrive")
@@ -249,6 +263,9 @@ class Settings(Screen, ListMixin):
             if getattr(app, "cardputer", False) is True:
                 from quartermaster.ui.scout_gpio import open_scout
                 open_scout(app)
+        elif name == "top_connector" and getattr(app, "cardputer", False) is True:
+            from quartermaster.ui.top_connector import TopConnector
+            app.push(TopConnector())
         elif name == "top_board_status":
             from quartermaster.ui.screens.topboard import TopBoardStatus
             app.push(TopBoardStatus())
@@ -292,6 +309,20 @@ class Settings(Screen, ListMixin):
             choices = [("", ui_message("Only connected HackRF"), ui_message("Requires exactly one HackRF"))]
             choices += [(item["serial"], ui_message("HackRF …") + item["serial"][-8:], item["label"])
                         for item in hackrf.devices()]
+            selected = app.cfg.get(name, "")
+            if selected and selected not in {row[0] for row in choices}:
+                choices.append((selected, "…" + selected[-8:] + ui_message(" (unplugged)"), ui_message("Saved receiver")))
+            app.push(Picker(label, choices, selected, lambda value: app.change(name, value)))
+        elif name == "adsb_adsbee_serial" and not self.locked(app, name):
+            choices = [("", ui_message("Only connected ADSBee"), ui_message("Requires exactly one ADSBee"))]
+            found = adsbee.devices()
+            for item in found:
+                try:
+                    serial = adsbee.serial_number(item.get("serial", ""))
+                    adsbee.select_device(found, serial)
+                except (adsbee.Unavailable, ValueError):
+                    continue
+                choices.append((serial, "ADSBee …" + serial[-8:], item["label"]))
             selected = app.cfg.get(name, "")
             if selected and selected not in {row[0] for row in choices}:
                 choices.append((selected, "…" + selected[-8:] + ui_message(" (unplugged)"), ui_message("Saved receiver")))

@@ -13,6 +13,7 @@ from pathlib import Path
 import platform
 import re
 import shutil
+import stat
 import subprocess
 import threading
 import time
@@ -343,7 +344,7 @@ def _real(path):
 
 
 def hold_port(path, owner):
-    """Take a serial port for one owner, "gps" or "node". False while the other one has it."""
+    """Take a serial port for one owner. False while another GPS, node or aircraft reader has it."""
     real = _real(path)
     with _ports_lock:
         if _held.get(real, owner) != owner:
@@ -352,9 +353,11 @@ def hold_port(path, owner):
         return True
 
 
-def let_go_port(path, owner):
+def let_go_port(path, owner, *, forget=None):
     real = _real(path)
     with _ports_lock:
+        if forget is not None and _held.get(real) in (None, owner) and _marks.get(real) == forget:
+            _marks.pop(real, None)
         if _held.get(real) == owner:
             del _held[real]
 
@@ -364,7 +367,7 @@ def port_holder(path):
 
 
 def mark_port(path, kind):
-    """Note what answered on a port ("gps" or "node", or "checked": the GPS layer heard no GPS there), until it is
+    """Note what answered on a port ("gps", "node", "adsbee", or "checked": the GPS layer heard no GPS there), until it is
     unplugged. None forgets it."""
     real = _real(path)
     with _ports_lock:
@@ -399,6 +402,37 @@ def usb_id_of(name, sys_tty=SYS_TTY):
     return "%s:%s" % (_read(usb / "idVendor").lower(), _read(usb / "idProduct").lower())
 
 
+def _adsbee_usb(usb):
+    """Positive application-firmware identity, not the shared RP2040 USB ID."""
+    return usb is not None and _read(usb / "manufacturer") == "Pants for Birds" and \
+        _read(usb / "product") == "ADSBee 1090"
+
+
+def is_adsbee_serial(name, sys_tty=SYS_TTY):
+    """Recognize an ADSBee without opening it or sending serial probes."""
+    return _adsbee_usb(_usb_parent(Path(sys_tty) / name / "device"))
+
+
+def adsbee_receivers(sys_tty=SYS_TTY, dev=Path("/dev"), by_id=BY_ID):
+    """ADSBee USB application ports, identified passively by their descriptors.
+
+    A generic RP2040 board or its bootloader is not an ADSBee receiver. The serial
+    and resolved device path are retained so reconnects cannot select a different
+    receiver merely because Linux reused a tty number.
+    """
+    links = by_id_links(by_id)
+    found = []
+    for name in usb_serial_names(sys_tty):
+        usb = _usb_parent(Path(sys_tty) / name / "device")
+        if not _adsbee_usb(usb):
+            continue
+        real = _real(Path(dev) / name)
+        found.append({"path": links.get(real, str(Path(dev) / name)), "real": real,
+                      "serial": _read(usb / "serial"), "label": "ADSBee 1090",
+                      "usb_id": "%s:%s" % (_read(usb / "idVendor").lower(), _read(usb / "idProduct").lower())})
+    return found
+
+
 def by_id_links(by_id=BY_ID):
     """{device path: its stable name in /dev/serial/by-id}."""
     try:
@@ -427,10 +461,37 @@ def top_port(dev=Path("/dev"), power=TOP_PORT_POWER):
     return cardputer_uart(dev)
 
 
+def node_top_port(dev=Path("/dev"), power=TOP_PORT_POWER, cmdline=Path("/proc/cmdline"),
+                  consoles=Path("/sys/class/tty/console/active")):
+    """Passively validate the standard Stamp UART before the node layer opens it.
+
+    UART TX/RX are independent of the header USB switch. This neither changes
+    that switch nor opens a serial port. Unknown console state fails closed.
+    Expansion boards with different wiring retain their own guarded profiles.
+    """
+    port = top_port(dev, power)
+    try:
+        real = Path(port) if port else None
+        if real is None or not re.fullmatch(r"tty(?:AMA|S)\d+", real.name) or \
+                not stat.S_ISCHR(real.stat().st_mode):
+            return None
+        active = consoles.read_text().split()
+        active += [word.partition("=")[2].split(",")[0]
+                   for word in cmdline.read_text().split() if word.startswith("console=")]
+        aliases = {"serial0", real.name, str(real)}
+        if any(name in aliases or _real(Path(dev) / name) == str(real) for name in active):
+            return None
+    except (OSError, ValueError, TypeError):
+        return None
+    return str(real)
+
+
+
 def set_top_usb(on, switch=TOP_USB, power=TOP_PORT_POWER):
     """Make the D+ and D- pins of the top port a USB port (on) or GPIO pins again (off), with 5 V on the port for a
     USB board. A device on it then shows up like any other USB device. False where the CardputerZero's switch is
-    missing or cannot be set. A Cap LoRa-1262 sets the pins back to GPIO while it is in use, and back after."""
+    missing or cannot be set. A Cap LoRa-1262 requires GPIO already selected; TopUsb defers USB activation while
+    that cap owns the pins or its discovery probe is still releasing them."""
     switch, power = Path(switch), Path(power)
     if not switch.exists():
         return False
@@ -446,8 +507,9 @@ def set_top_usb(on, switch=TOP_USB, power=TOP_PORT_POWER):
 def gps_candidates(sys_tty=SYS_TTY, dev=Path("/dev"), extra=(), *, cardputer=True):
     """Serial ports that may carry NMEA, most likely first: USB receivers, then the cap and Grove UART.
 
-    A Quartermaster Node is never one: neither the ESP32-C5's own port nor a bridge a node answered on."""
+    Known aircraft receivers and Quartermaster Nodes are excluded before any port is opened."""
     found = []
+    excluded = set()
     for name in usb_serial_names(sys_tty):
         usb = _usb_parent(Path(sys_tty) / name / "device")
         usb_id = product = ""
@@ -455,9 +517,15 @@ def gps_candidates(sys_tty=SYS_TTY, dev=Path("/dev"), extra=(), *, cardputer=Tru
             usb_id = "%s:%s" % (_read(usb / "idVendor").lower(), _read(usb / "idProduct").lower())
             product = " ".join(x for x in (_read(usb / "manufacturer"), _read(usb / "product")) if x)
         path = str(Path(dev) / name)
-        if usb_id == NODE_NATIVE or "node" in (port_holder(path), port_mark(path)):
+        aircraft = _adsbee_usb(usb) or "adsbee" in (port_holder(path), port_mark(path))
+        if aircraft:
+            excluded.add(_real(path))
+        if aircraft or usb_id == NODE_NATIVE or "node" in (port_holder(path), port_mark(path)):
             continue
-        known = USB_GPS.get(usb_id) or USB_GPS.get(usb_id.split(":")[0])
+        # Bridges such as CH343 are shared by many receivers and other devices.
+        # Only explicit product metadata identifies this receiver model.
+        model = "LG290P USB GPS" if re.search(r"(?<![A-Z0-9])LG290P(?![A-Z0-9])", product, re.I) else ""
+        known = model or USB_GPS.get(usb_id) or USB_GPS.get(usb_id.split(":")[0])
         looks_gps = bool(known) or bool(re.search(r"gps|gnss|u-blox|quectel|lc29|nmea", product, re.I))
         found.append({"path": path, "kind": "usb", "usb_id": usb_id,
                       "label": known or product or "USB serial", "likely": looks_gps})
@@ -468,7 +536,7 @@ def gps_candidates(sys_tty=SYS_TTY, dev=Path("/dev"), extra=(), *, cardputer=Tru
         if port is not None and "node" not in (port_holder(port), port_mark(port)):
             found.append({"path": port, "kind": "uart", "usb_id": "", "label": "Cap / Grove UART", "likely": True})
     for path in extra:
-        if path and all(c["path"] != path for c in found):
+        if path and _real(path) not in excluded and all(c["path"] != path for c in found):
             found.insert(0, {"path": path, "kind": "custom", "usb_id": "", "label": "Custom port", "likely": True})
     return found
 
@@ -523,6 +591,8 @@ def stalled_usb_adapters(sys_usb=Path("/sys/bus/usb/devices")):
             "USB Wi-Fi adapter"
         stalled.append({"usb_id": usb_id, "label": "Wi-Fi adapter" if disc else label, "port": node.name,
                         "chip": chip, "disc": disc, "plugged": _read(node / "devnum"),
+                        "usb_bluetooth_bound": any(path.resolve().name == "btusb"
+                                                   for path in node.glob("*:*/driver")),
                         "bound": sorted({path.resolve().name for path in node.glob("*:*/driver")
                                          if path.resolve().name.replace("-", "_") not in NOT_DRIVERS})})
     return stalled
@@ -613,12 +683,16 @@ def _since_plugged(lines, port, plugged, *, require_marker=False):
     return lines
 
 
-def startup_trouble(port, runner=subprocess.run, hwmon=Path("/sys/class/hwmon"), plugged=""):
+def startup_trouble(port, runner=subprocess.run, hwmon=Path("/sys/class/hwmon"), plugged="", *, evidence=None):
     """Explicit power alarms or this port's USB errors since it was plugged in.
 
     A transport timeout alone cannot establish its cause. None means the state
     could not be read; an empty string means no matching evidence was found.
+    Optional evidence contains only fixed flags from this same cached check.
     """
+    if evidence is not None:
+        evidence.update(log_readable=False, current_attachment=False,
+                        wifi_init_failed=False, reset_before_init_failure=False)
     try:
         sensors = list(Path(hwmon).iterdir())
     except OSError:
@@ -637,13 +711,24 @@ def startup_trouble(port, runner=subprocess.run, hwmon=Path("/sys/class/hwmon"),
             continue
         available = result.stdout.splitlines()
         lines = _since_plugged(available, port, plugged)
+        current = _since_plugged(available, port, plugged, require_marker=True)
+        if evidence is not None:
+            confirmed = bool(current) and bool(re.fullmatch(r"[0-9]{1,10}", plugged))
+            failures = [index for index, line in enumerate(current) if init_failed.search(line)] if confirmed else []
+            # A reset is reported only for the same retained attachment and
+            # device number. An hciN timeout alone cannot identify this adapter.
+            reset = re.compile(r"(?<![\w.-])usb %s: reset .*device number %s\b" %
+                               (re.escape(port), re.escape(plugged))) if plugged else None
+            evidence.update(log_readable=True, current_attachment=confirmed,
+                            wifi_init_failed=bool(failures),
+                            reset_before_init_failure=bool(failures and reset and
+                                any(reset.search(line) for line in current[:failures[-1]])))
         if any(POWER_ALARM_LOG.search(line) for line in lines):
             return POWER
         if any(POWER_LOG.search(line) and own.search(line) for line in lines):
             return USB_ERROR
         # This startup hint is separate from Power guard's transport predicate.
         # Without a retained attachment boundary it might belong to an older device.
-        current = _since_plugged(available, port, plugged, require_marker=True)
         return USB_ERROR if any(init_failed.search(line) for line in current) else ""
     return None
 
@@ -690,7 +775,9 @@ def explain(item, modules=Path("/lib/modules"), firmware=Path("/lib/firmware"), 
     firmware_applies = not native or any(name in rtw89_drivers for name in (item.get("bound") or [driver]))
     if firmware_applies and chip is not None and chip[2] and not has_firmware(chip[2], firmware):
         return dict(item, why=FIRMWARE, package="" if package_installed(chip[3], dpkg_info) else chip[3])
-    trouble = startup_trouble(item["port"], runner, hwmon, item.get("plugged", ""))
+    startup = {}
+    trouble = startup_trouble(item["port"], runner, hwmon, item.get("plugged", ""), evidence=startup)
+    item["startup"] = startup
     if trouble:
         return dict(item, why=trouble)
     return dict(item, why=STALLED)

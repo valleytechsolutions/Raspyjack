@@ -71,6 +71,17 @@ def drive_rows(found, *, include_monitor=True, include_priority=True):
             (ui_message("Fix losses"), str(found.get("gps_losses", 0))),
             (ui_message("Stop + save"), seconds(found.get("save_seconds"))),
             (ui_message("Sync max"), seconds(found.get("sync_max_seconds")))]
+    pressure = performance.storage_pressure_snapshot(found.get("storage_pressure"))
+    if pressure and (pressure["pauses"] or pressure["skipped"]):
+        rows += [("", ui_message("Recording storage"), GOLD),
+                 (ui_message("Status"), ui_message("Paused") if pressure["paused"] else ui_message("Resumed")),
+                 (ui_message("Not recorded"), str(pressure["skipped"])),
+                 (ui_message("Wi-Fi observations"), str(pressure["skipped_wifi"])),
+                 (ui_message("Bluetooth observations"), str(pressure["skipped_ble"] + pressure["skipped_bt"])),
+                 (ui_message("Storage pauses"), str(pressure["pauses"])),
+                 (ui_message("Storage resumes"), str(pressure["resumes"])),
+                 ("", ui_message("Scanning and alerts continue during a storage pause."), MUTED)]
+    rows += detection_rows(found.get("alert_detection"))
     for radio in found.get("radios", ()):
         sweeps = radio.get("sweeps", 0)
         name = status_message(radio.get("name", ui_message("Radio")),
@@ -141,6 +152,21 @@ class DrivePerformance(Details):
         return drive_rows(self.found)
 
 
+def detection_rows(found):
+    counts = performance.alert_detection_snapshot(found)
+    if not counts or not (counts.get("sweep_dropped") or counts.get("sweep_pending_observations")):
+        return []
+    rows = [("", ui_message("Grouped Wi-Fi alert checks"), GOLD),
+            ("", ui_message("Pending observations: %d") % counts.get("sweep_pending_observations", 0)),
+            ("", ui_message("Checks skipped: %d") % counts.get("sweep_dropped", 0)),
+            ("", ui_message("Known observations skipped: %d") % counts.get("sweep_observations_dropped", 0))]
+    if counts.get("sweep_unknown_dropped"):
+        rows.append(("", ui_message("Checks with uncounted input: %d") % counts["sweep_unknown_dropped"]))
+    if counts.get("sweep_dropped"):
+        rows.append(("", ui_message("Grouped checks skipped; individual alerts and network recording are separate."), MUTED))
+    return rows
+
+
 class Diagnostics(Details):
     refresh = 2.0
 
@@ -154,7 +180,8 @@ class Diagnostics(Details):
 
     def rows(self, app):
         found = diagnostics.collect(app.cfg, app.hw.adapters, app.drive, app.clock_health,
-                                    player=getattr(app, "player", None), recon=app.recon)
+                                    player=getattr(app, "player", None), recon=app.recon,
+                                    stalled=getattr(app.hw, "stalled", ()))
         rows = [(ui_message("Version"), found["version"]), (ui_message("Peak RAM"), "%.1f MiB" % found["peak_process_mib"]),
                 (ui_message("Errors"), str(sum(found["error_counts"].values()))),
                 ("", self.result or ui_message("Export a report after stopping the scan. Download it through Phone setup."), MUTED),
@@ -168,9 +195,17 @@ class Diagnostics(Details):
                      (ui_message("Expired"), str(audio.get("expired", 0))),
                      (ui_message("Recent failures"), str(audio.get("failures", 0))),
                      ("", ui_message("Queue full counts extra tone requests. Their detections remain logged."), MUTED)]
+        if "alert_storage" in found:
+            storage = found["alert_storage"]
+            rows += [("", ui_message("Alert storage"), GOLD),
+                     (ui_message("Waiting"), str(storage.get("pending", 0))),
+                     (ui_message("Write errors"), str(storage.get("errors", 0))),
+                     (ui_message("Records refused"), str(storage.get("dropped", 0)))]
         if "drive" in found:
             rows += drive_rows(found["drive"], include_monitor="usb_monitor_debug" not in found,
                                include_priority="channel_priority" not in found)
+        if "alert_detection" in found and "alert_detection" not in found.get("drive", {}):
+            rows += detection_rows(found["alert_detection"])
         if "usb_autoconnect" in found:
             counts = found["usb_autoconnect"]
             rows += [("", ui_message("USB auto-connect"), GOLD),
@@ -212,7 +247,8 @@ class Diagnostics(Details):
             app.toast(ui_message("Stop the scan before exporting diagnostics"), AMBER)
             return True
         found = diagnostics.collect(app.cfg, app.hw.adapters, app.drive, app.clock_health,
-                                    player=getattr(app, "player", None), recon=app.recon)
+                                    player=getattr(app, "player", None), recon=app.recon,
+                                    stalled=getattr(app.hw, "stalled", ()))
         self.busy, self.result = True, ui_message("Saving report…")
 
         def save():

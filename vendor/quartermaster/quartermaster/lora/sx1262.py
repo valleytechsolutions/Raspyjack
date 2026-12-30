@@ -48,6 +48,7 @@ MESHTASTIC_SYNC, MESHCORE_SYNC, LORAWAN_SYNC = 0x2B, 0x12, 0x34
 
 CHECKING, FOUND, ABSENT, MISSING, DENIED, BUSY_ELSEWHERE, OFF = (
     "checking", "found", "absent", "missing", "denied", "busy", "off")
+USB_ACTIVE, USB_UNKNOWN = "header-usb-active", "header-usb-unknown"
 
 
 class RadioError(RuntimeError):
@@ -173,11 +174,20 @@ def region_name(country):
     return REGION_NAMES.get(COUNTRY_REGION.get(country), "")
 
 
-def _set(path, value, stack):
-    original = path.read_text().strip()
-    if original != value:
-        path.write_text(value)
-        stack.callback(path.write_text, original)
+def _header_gpio(mux):
+    """Check ownership without taking the route from a header USB device.
+
+    A probe must not temporarily disable USB and restore it afterwards: even a
+    short change disconnects the attached device. Unknown routing is not GPIO.
+    """
+    try:
+        value = mux.read_text().strip()
+        if not value.isdecimal():
+            raise ValueError("Invalid header route")
+    except (OSError, TypeError, ValueError):
+        raise RadioError(USB_UNKNOWN) from None
+    if int(value) != 0:
+        raise RadioError(USB_ACTIVE)
 
 
 def _set_p0(bus, register, bit):
@@ -287,6 +297,7 @@ class CapRadio:
             return self
         if not self.spi_path.exists() or not self.supply.is_file():
             raise RadioError(ABSENT)
+        _header_gpio(self.mux)
         gpiod, spidev, SMBus = _modules()
         with ExitStack() as stack:
             try:
@@ -321,11 +332,6 @@ class CapRadio:
                 raise RadioError(DENIED) from None
             except OSError:
                 raise RadioError(ABSENT) from None
-            if self.mux.exists():
-                try:
-                    _set(self.mux, "0", stack)
-                except OSError:
-                    raise RadioError(DENIED) from None
             self._spi, self._owner = spi, threading.get_ident()
             try:
                 self._gpio.pulse_reset(stack)
@@ -515,7 +521,8 @@ class CapRadio:
 
 WORDS = {CHECKING: "Looking for it", ABSENT: "Not found. Plug it in, then switch on.",
          MISSING: "Parts are missing. Reinstall Quartermaster.", DENIED: "No permission yet. Restart once.",
-         BUSY_ELSEWHERE: "In use by another app", OFF: "Off in Settings"}
+         BUSY_ELSEWHERE: "In use by another app", OFF: "Off in Settings",
+         USB_ACTIVE: "Header USB is active", USB_UNKNOWN: "Header USB route unavailable"}
 
 
 class Cap:
@@ -524,11 +531,12 @@ class Cap:
     there."""
 
     def __init__(self, rails=None, spi=SPI_DEVICE, supply=power.RAILS[0], mux=MUX, radio=CapRadio, *, cardputer=True,
-                 reserved=False):
+                 reserved=False, usb_selected=False):
         self.rails = rails if rails is not None else power.Rails()
         self.spi, self.supply, self.mux, self.radio_class = Path(spi), Path(supply), Path(mux), radio
         self.cardputer = cardputer
         self.reserved = reserved
+        self.usb_selected = bool(usb_selected)
         self.state = CHECKING if cardputer and not reserved else ABSENT
         self._thread = None
         self._looked = time.monotonic()
@@ -536,7 +544,7 @@ class Cap:
 
     @property
     def found(self):
-        return not self.reserved and self.state == FOUND
+        return not self.reserved and not self.usb_selected and self.state == FOUND
 
     def start(self, wanted=True):
         if not self.cardputer or self.reserved:
@@ -544,6 +552,9 @@ class Cap:
             return
         if not wanted:
             self.state = OFF
+            return
+        if self.usb_selected:
+            self.state = USB_ACTIVE
             return
         if not self.spi.exists():
             self.state = ABSENT
@@ -557,8 +568,12 @@ class Cap:
         if self.reserved:
             self.state = ABSENT
             return
-        radio, result = self.radio(), ABSENT
+        if self.usb_selected:
+            self.state = USB_ACTIVE
+            return
+        radio, result = None, ABSENT
         try:
+            radio = self.radio()
             radio.open()
             result = FOUND
         except RadioError as exc:
@@ -567,16 +582,22 @@ class Cap:
             result = ABSENT
         finally:
             try:
-                radio.close()
+                if radio is not None:
+                    radio.close()
             except Exception:
                 pass
         self._looked = time.monotonic()
         self.state = result
+        if result == FOUND:
+            # A USB request made during this already-running GPIO probe waits
+            # for its result. Keep the discovered cap usable; TopUsb holds the
+            # pending USB request off while this established owner is present.
+            self.usb_selected = False
 
     def look_again(self):
         """A cap plugged in after the start is found within a few seconds. Only a cap not found is looked for again,
         and the answer stays Not found until a look says otherwise."""
-        if not self.cardputer or self.reserved or self.state != ABSENT or not self.spi.exists():
+        if not self.cardputer or self.reserved or self.usb_selected or self.state != ABSENT or not self.spi.exists():
             return False
         with self._again:
             if self._thread is not None and self._thread.is_alive():
@@ -595,6 +616,8 @@ class Cap:
     def radio(self):
         if not self.cardputer or self.reserved:
             raise RadioError(ABSENT)
+        if self.usb_selected:
+            raise RadioError(USB_ACTIVE)
         return self.radio_class(self.rails, self.supply, self.spi, self.mux)
 
 

@@ -131,8 +131,14 @@ Press **L** on the menu. The line over the list of logs says how the uploads sta
 | --- | --- |
 | **Logs > All**, **U: Upload all saved** | Queue every eligible saved file for its configured destinations, regardless of which row is highlighted. A highlighted LOCAL row is still excluded from the batch. |
 | **Wi-Fi / BT**, **Aircraft** or **Mesh** filtered list, **U: Upload this log** | Queue only the highlighted saved file. |
+| **Logs > All**, **T: Upload to…** | Choose WiGLE, WDGWars or Wardrift, then queue eligible saved files for that destination only. The picker says **Upload all saved to**. |
+| A filtered list or individual log details, **T: Upload to…** | Choose a destination for that file only. The picker says **Upload this log to**. Aircraft and mesh offer WDGWars and Wardrift; local-only files cannot be uploaded. |
 | An individual log's details, **Upload this log** or **Retry this log** | Queue only that file. Retry is shown for a refused entry; confirmed receipts stay confirmed. |
 | **Sites > Upload all saved** or the saved wardrive summary's **Upload now** | Queue all eligible saved files, as on Logs > All. |
+
+On the Cardputer footer, **U Upload all** sends all eligible logs, **U Upload** or **U Retry** applies to the selected log, and **T To…** opens the destination picker. The picker and DIY action menu keep the full descriptive labels.
+
+**Upload to…** does not change **Settings > Send logs**, keys or existing queued work. Other destinations remain pending unless automatic uploads or an earlier request already authorized them. Choosing one site preserves confirmed receipts at every other site. Cancel closes the picker without queuing anything. On Waveshare DIY, hold **K3** and choose **Upload to…**.
 
 A list containing only LOCAL records shows the local-recording explanation and has no Upload action. In a mixed All list, Upload all saved remains available even with a LOCAL row highlighted; LOCAL records are still excluded.
 

@@ -15,6 +15,7 @@ from quartermaster.system import faults
 from quartermaster.ui.gfx import (AMBER, BG, CYAN, FAINT, GOLD, GREEN, LINE, MUTED, RED,
                                   TEXT, W, font)
 from quartermaster.ui.screens.base import TOP, WHITE, Details, ListMixin, Screen, empty_state, plural, size_text, when
+from quartermaster.ui.screens.dialogs import Picker
 from quartermaster.ui.screens.report import LogReport
 from quartermaster.ui.screens.uploads import Uploads, open_clock, upload_line
 
@@ -35,7 +36,7 @@ def entry_active(app, entry):
     return bool(check(entry["path"])) if check is not None else entry["path"] == app.active_log()
 
 
-def upload_entry(app, entry):
+def upload_entry(app, entry, *, service=None):
     """Upload a saved file only when it has a configured destination and still needs sending."""
     if entry.get("local") or unlocated.is_local(entry["path"]):
         return app.toast(ui_message("Local records without GPS are never uploaded"), AMBER, 5)
@@ -43,12 +44,38 @@ def upload_entry(app, entry):
     if ready and entry_active(app, entry):
         return app.toast(ui_message("Still recording. It is sent after the wardrive stops."), AMBER)
     relevant = set(ready).intersection(uploads.sites(entry["name"]))
+    if service is not None:
+        if service not in uploads.sites(entry["name"]):
+            return app.toast(ui_message("Not for %s") % accounts.SERVICE_NAMES[service], AMBER)
+        relevant.intersection_update((service,))
+        if service not in ready:
+            return app.toast(ui_message("Save the %s key first") % accounts.SERVICE_NAMES[service], AMBER, 4)
     if not relevant and (entry.get("aircraft") or entry.get("mesh")):
         return app.toast(ui_message("Add a WDGWars or Wardrift key under Settings > Keys"), AMBER, 5)
     marks = app.uploader.marks(entry["name"], app.accounts())
     if relevant and not any(marks[site] in ("waiting", "rejected") for site in relevant):
         return app.toast(ui_message("Nothing to send for this log"), AMBER)
-    app.upload_now(entry["name"])
+    if service is None:
+        app.upload_now(entry["name"])
+    else:
+        app.upload_now(entry["name"], service=service)
+
+
+def choose_upload_site(app, entry=None):
+    """Choose a destination without changing automatic uploads or already queued work."""
+    if entry is not None:
+        if entry.get("local") or unlocated.is_local(entry["path"]):
+            return app.toast(ui_message("Local records without GPS are never uploaded"), AMBER, 5)
+        if entry_active(app, entry):
+            return app.toast(ui_message("Still recording. It is sent after the wardrive stops."), AMBER)
+    services = uploads.sites(entry["name"]) if entry is not None else uploads.SERVICES
+    saved = app.accounts()
+    options = [(service, accounts.SERVICE_NAMES[service],
+                "" if accounts.configured(saved, service) else ui_message("No key saved")) for service in services]
+    title = ui_message("Upload this log to") if entry is not None else ui_message("Upload all saved to")
+    selected = (lambda service: upload_entry(app, entry, service=service)) if entry is not None else \
+        (lambda service: app.upload_now(service=service))
+    app.push(Picker(title, options, on_select=selected))
 
 
 def log_epoch(name):
@@ -130,9 +157,11 @@ class Logs(Screen, ListMixin):
         send = []
         if self.kind == "all":
             if any(not entry.get("local") for entry in files):
-                send = [("U", ui_message("Upload all saved"))]
+                send = [("U", (ui_message("Upload all saved") if app.square else ui_message("Upload all"))),
+                        ("T", (ui_message("Upload to…") if app.square else ui_message("To…")))]
         elif not files[self.index].get("local"):
-            send = [("U", ui_message("Upload this log"))]
+            send = [("U", (ui_message("Upload this log") if app.square else ui_message("Upload"))),
+                    ("T", (ui_message("Upload to…") if app.square else ui_message("To…")))]
         return [("OK", ui_message("Details"))] + send + [("Tab", ui_message("Type")), ("S", ui_message("Sites")), ("Esc", ui_message("Back"))]
 
     def render(self, c, app):
@@ -201,6 +230,11 @@ class Logs(Screen, ListMixin):
                 app.upload_now()
             else:
                 upload_entry(app, files[self.index])
+        elif key == "T" and files:
+            if self.kind == "all" and any(not entry.get("local") for entry in files):
+                choose_upload_site(app)
+            else:
+                choose_upload_site(app, files[self.index])
         elif key == "S":
             app.push(Uploads())
         else:
@@ -291,8 +325,9 @@ class LogDetail(Details):
         send = []
         if not self.entry.get("local"):
             marks = app.uploader.marks(self.entry["name"], app.accounts())
-            label = ui_message("Retry this log") if "rejected" in marks.values() else ui_message("Upload this log")
-            send = [("U", label)]
+            label = ((ui_message("Retry this log") if app.square else ui_message("Retry")) if "rejected" in marks.values()
+                     else (ui_message("Upload this log") if app.square else ui_message("Upload")))
+            send = [("U", label), ("T", (ui_message("Upload to…") if app.square else ui_message("To…")))]
         return report + send + [("D", ui_message("Delete")), ("Esc", ui_message("Back"))]
 
     def rows(self, app):
@@ -356,6 +391,8 @@ class LogDetail(Details):
                 app.push(LogReport(self.entry))
         elif key == "U":
             upload_entry(app, self.entry)
+        elif key == "T":
+            choose_upload_site(app, self.entry)
         elif key == "D":
             if entry_active(app, self.entry):
                 app.toast(ui_message("Stop the wardrive before deleting its log"), AMBER)

@@ -26,10 +26,30 @@ _SEMVER = re.compile(r"([0-9]|[1-9][0-9]*)\.([0-9]|[1-9][0-9]*)\.([0-9]|[1-9][0-
 FIRMWARE_MISMATCH = "Scout needs stable Companion 0.4.1 or newer. Update Scout firmware."
 CAPABILITY_MISMATCH = "Scout Companion is missing a required capability. Install the supported firmware."
 CONNECTION_FAILED = "Pingequa Companion connection failed; check its separate host profile and firmware"
+HANDSHAKE_FAILED = "Scout GPIO handshake failed. Check seating, power and supported firmware."
+IDENTITY_INCOMPLETE = "Scout identity reply timed out or was incomplete."
+HELLO_REFUSED = "Scout firmware refused HELLO. Check the supported Companion firmware."
+IDLE_FAILED = "Scout did not confirm an idle connection. Close its current session before retrying."
+IDENTITY_MISMATCH = "Scout identity replies did not match. Check the selected Scout and supported firmware."
+COMMAND_INCOMPLETE = "Scout connection command was not sent completely. Check the GPIO link."
+_STAGE_ERRORS = {
+    "Scout SYNC-2W handshake failed": HANDSHAKE_FAILED,
+    "Scout Companion identity timed out": IDENTITY_INCOMPLETE,
+    "Scout Companion identity did not complete": IDENTITY_INCOMPLETE,
+    "Scout Companion HELLO was refused": HELLO_REFUSED,
+    "Scout Companion idle command was refused": IDLE_FAILED,
+    "Scout Companion idle acknowledgement timed out": IDLE_FAILED,
+    "Scout Companion did not enter an idle session": IDLE_FAILED,
+    "Previous Scout session did not become idle": IDLE_FAILED,
+    "Scout Companion identity and HELLO disagree": IDENTITY_MISMATCH,
+    "Incomplete Scout Companion command": COMMAND_INCOMPLETE,
+}
 # Only fixed messages from our own checks may reach the handheld. Never display
 # a raw serial reply, OS exception, device identity, or arbitrary backend text.
 _PUBLIC_ERRORS = frozenset((
     FIRMWARE_MISMATCH, CAPABILITY_MISMATCH,
+    HANDSHAKE_FAILED, IDENTITY_INCOMPLETE, HELLO_REFUSED, IDLE_FAILED,
+    IDENTITY_MISMATCH, COMMAND_INCOMPLETE,
     "Pingequa Companion host profile is not approved",
     "Existing Scout GPIO session must be closed before Companion migration",
     "Scout Companion connection requires recovery",
@@ -54,7 +74,7 @@ def _connection_error(exc):
     if isinstance(exc, ConnectionCancelled):
         return "Scout connection was cancelled"
     value = str(exc)
-    return value if value in _PUBLIC_ERRORS else CONNECTION_FAILED
+    return _STAGE_ERRORS.get(value, value if value in _PUBLIC_ERRORS else CONNECTION_FAILED)
 
 
 def _semver(value):

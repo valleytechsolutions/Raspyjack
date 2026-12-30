@@ -6,17 +6,89 @@ The [PINGEQUA Scout Cap](https://www.pingequa.com/products/cardputer-adv-scout-c
 with a GNSS receiver. PINGEQUA specifies the board for Cardputer ADV. Quartermaster's CardputerZero adaptation
 is experimental. **Scout Cap** is the product covered here. PINGEQUA's Scout Lite is a separate Flipper Zero accessory.
 
-Quartermaster 1.5.6 introduced a factory-firmware connection check under **Node > My nodes > Scout Cap**.
-Quartermaster 1.5.7 also includes a separate GPIO FLOW node connection and explicit host setup. Both require a prepared
-CardputerZero host; installing the application alone does not create the GPIO UART. The application version,
-Scout firmware profile and host boot setup are separate choices.
-
 For the current seated connection, use **Scout Cap Companion** in **Node > Flash a node**.
 It installs the official Pingequa Scout Cap `v0.4.1` image. Start with the
 [Companion installation and role guide](Scout-Companion.md#choose-the-matching-firmware).
 **Legacy Scout USB** and **Legacy Scout FLOW2** are separately labelled firmware families;
 select them only for their matching older host workflows. First installation erases Scout
 settings, requires detached native USB and does not migrate the host configuration.
+
+## Connect Scout through GPIO
+
+These steps use the current Companion profile. The factory `1.1.0` check and Legacy Scout FLOW2
+instructions later in this guide apply only to their separately prepared hosts.
+
+1. Install **Scout Cap Companion** through detached native USB if the cap does not already have the
+   supported firmware. Follow the [firmware procedure](Scout-Companion.md#choose-the-matching-firmware),
+   including its first-install erase warning. A generic C5 image is not a Scout image.
+2. Prepare the CardputerZero host using the [Companion migration guide](Scout-Companion-Migration.md).
+   Installing the app or flashing Scout does not release the host pins. Existing FLOW2 installations
+   require their explicit migration; a prepared Companion host does not need that migration repeated.
+3. If a connector change is needed, use **Settings > Top connector > Scout GPIO**. Save and quit, then
+   power off and disconnect powered cables before changing hardware. Fit Scout with its own USB socket
+   empty. The current Companion profile requires the top header's D+/D− USB route off. An ALFA on a
+   normal side USB port does not cause this restriction; see [USB adapters and Scout](#usb-adapters-and-scout).
+4. Start Quartermaster and open **Settings > Scout Cap**, or the existing Scout entry in
+   **Node > My nodes**. Open **GPIO link** and use **R — Check GPIO**. This status action remains
+   available when Scout is disconnected or the host is not ready. It reads host prerequisites and
+   reports the reason; it does not switch pins, flash firmware or connect the C5.
+   If several Scouts are saved, choose the intended one in **My nodes**. With no identified Scout,
+   the Scout menu still offers **GPIO link** and **Troubleshooting**.
+5. When offered, choose **Connect C5**, then press **OK** on its connection page once. Wait for the
+   verified connection. A host check marked **Ready** is not proof that Scout is seated or that its
+   firmware is compatible. Use the failure table below if connecting fails.
+6. Use the same saved Scout node for **Role**, **Wi-Fi bands** and **Bluetooth**. Choose **Scanner**
+   for local observations, with **All supported** (2.4 + 5 GHz), **2.4 GHz only** or **5 GHz only**;
+   choose Bluetooth separately. Choose **Hub** for a dedicated ESP-NOW bridge. Hub and local scanning
+   are mutually exclusive. **Add a wireless node** appears after the selected hub becomes ready.
+7. Check **Hardware** for GPS separately, then start a short wardrive with the existing settings.
+   Confirm the intended scanner or hub is live, and finish with **Stop + save**. A GPS fix does not
+   prove a C5 connection, and a live C5 does not prove a GPS fix.
+
+Role and radio controls belong to the identified node; the setup/status menu does not create a second
+set of band or Bluetooth preferences. **Troubleshooting** provides connection guidance from that same Scout page.
+
+Once successfully enabled, Companion can reconnect on later app launches and activities. A saved Scout
+keeps one node entry and its settings while disconnected. Header USB activation belongs only in the
+global **Settings > Top connector** page; it is not a Scout role or a nested Scout-node setting.
+
+### USB adapters and Scout
+
+Ordinary side USB adapters can remain connected while Scout uses GPIO. The restriction is the
+**top header's D+/D− route**, including a passive female USB board wired to those contacts. The current
+Companion profile requires that route off and does not qualify a stacked Scout/header-USB arrangement.
+Move such an adapter to a suitable side USB connection before selecting Scout GPIO, using the power-off
+procedure above. Do not unplug every Wi-Fi adapter merely because a Scout connection failed.
+
+Two hosts can both have the required boot setup while showing different results: with header USB on,
+the connection is blocked by routing; with header USB off, it can proceed to power, ownership and firmware
+checks. **Check GPIO** identifies the host condition without changing it. These checks preserve the
+working GPS source and baud rate.
+
+### If Scout does not connect
+
+<p>
+  <img src="screens/scout-check-live.png" width="320" alt="Scout GPIO check shows the existing C5 link Live and the host Ready without reconnecting">
+  <img src="screens/scout-check-header-usb.png" width="320" alt="The same GPIO check remains visible and explains that the header USB route prevents the Scout GPIO connection">
+</p>
+
+| Message or condition | Meaning and next step |
+| --- | --- |
+| Header USB is enabled. Scout GPIO cannot connect in this mode. | The top D+/D− route is on. Use **Settings > Top connector** and the power-off hardware-change procedure. Side USB adapters are separate. |
+| Scout GPIO is not the active connector mode. / Power cycle needed | The current session still uses another route, or C5 Serial owns the UART choice. Finish the saved connector change with the instructed full power cycle; an app restart alone does not apply it. |
+| Host setup needed, a BCM7/SPI warning, or a FLOW2 configuration warning | The running host does not meet the Companion pin profile. Follow the [host migration guide](Scout-Companion-Migration.md); a firmware reflash alone cannot fix host routing. Do not unload drivers or override pin guards to bypass the check. |
+| Scout needs stable Companion 0.4.1 or newer. Update Scout firmware. | The verified firmware version is too old or a prerelease. Use the supported **Scout Cap Companion** image and detached-USB procedure. |
+| Scout Companion is missing a required capability. Install the supported firmware. | The responding firmware does not meet the Scout Companion profile. Keep the strict identity check; do not substitute a generic C5 image. |
+| Scout power is off / Scout power is unavailable; no GPIO connection opened | Check the host's Cap/Grove power setting and the seated connection. Power off before reseating. Do not attach Scout USB while it is seated to work around a power problem. |
+| Scout GPIO link is busy / Finishing the previous Scout check | Another connection or check still owns the link. Let it finish; do not press Connect repeatedly. **Check GPIO** can be read without replacing a live connection. |
+| Waiting / Reconnecting… | Automatic recovery is handling a previously verified connection. GPS and other radios retain their settings. **Stop + save** remains available. |
+| Recover manually / Recovery required | Save and stop the activity, then use **Recover C5**. If that fails, follow the power-off recovery procedure. A status check does not reset the retry budget. |
+
+Host readiness does not verify the installed firmware. The connection still checks the board identity,
+stable release version and capabilities. A failed check does not by itself mean that the hardware needs
+reflashing. Scout cannot receive 6 GHz; suitable USB radios cover that band within their supported assignments.
+
+## Connection profiles and acceptance
 
 The following table describes the available paths and their acceptance status.
 
@@ -53,9 +125,9 @@ whose boot configuration has already released `BCM7` (and has no FLOW2 marker),
 **Node > My nodes > Scout Cap** can verify `board=scout-c5`, `compat`, `noled`,
 `obsclock1`, and release semver `>= 0.4.1` and enable the top connector in one
 step without creating a root marker file, then auto-join coordinated scanning on
-subsequent boots and activities. Unmigrated hosts keep **My nodes** unchanged
-and report the read-only host pin setup diagnostic under **Settings > Scout Cap
-status > Top connector**. When a Scout running Companion firmware (`compat` +
+subsequent boots and activities. **Settings > Scout Cap > GPIO link** keeps the
+read-only host check available on an unprepared or disconnected host. A status
+entry does not claim that a cap is present. When a Scout running Companion firmware (`compat` +
 `noled`) is connected over USB or both USB and the top header, Quartermaster
 deduplicates the links by `@I`/`@H` factory MAC, hides inapplicable LED
 controls, and suppresses cross-family **Old firmware** / **Update firmware**
@@ -64,8 +136,9 @@ prompts.
 For a previously verified GPIO connection interrupted during Wardrive or Recon, see
 [automatic recovery and its limits](Scout-GPIO-Flow.md#automatic-recovery-of-a-previously-connected-scout).
 The host can attempt a bounded fresh-session recovery while other radios and GPS keep their existing
-settings. The mandatory quiet lease wait remains, and an absent cap or failed first connection is not
-automatically retried. Manual **Recover C5** still requires saving and stopping the activity first.
+settings. Recovery is bounded to two attempts per active recording; verified Companion worker exits and
+liveness expiry can qualify, while a failed first connection does not. The older FLOW2 transport retains
+its mandatory quiet lease wait. Manual **Recover C5** still requires saving and stopping the activity first.
 
 ## Board, firmware and credits
 
@@ -93,32 +166,42 @@ outdoors before checking the C5. A GPS fix alone does not establish a C5 connect
 
 ## Check the Scout without reflashing
 
+For current Companion firmware, use [Check GPIO and Connect C5](#connect-scout-through-gpio) above.
+The rest of this section describes the **legacy factory-firmware identity check**, which uses a different
+prepared host transport. It is not a fallback for an unavailable Companion connection.
+
 On a CardputerZero with the prepared GPIO connection, open **Node > My nodes > Scout Cap**.
 These factory-check instructions apply without the FLOW setup marker. If switching back from FLOW, first
 [disable its host setup](Scout-GPIO-Flow.md#updates-and-disabling-the-host-setup), restore the factory firmware
 through detached USB, and use the separate factory trial when needed. A FLOW connection check will reject
 factory firmware rather than treating it as a compatible node.
-The **Top connector** entry opens the connection details, including the C5 link, factory firmware and host GPS.
+On a known prepared factory GPIO host with no approved managed or Companion profile, open the Scout's
+**Troubleshooting** page and press **G — Legacy GPIO check**. This opens the factory connection details,
+including the C5 link, factory firmware and host GPS. The shortcut is not offered for current Companion
+operation; an unavailable Companion connection does not fall back to a factory probe.
 It starts at **Check**; after a successful check, **Last verified** describes the result from this app session.
 The row represents a prepared host connection. Use **Check** to verify the attached board.
 Opening the list or its details does not query or flash the board.
-The Scout shortcut and **Settings > Scout Cap status** lead to this entry when it is available;
-the separate detached USB check remains accessible.
+The Scout shortcut and **Settings > Scout Cap** lead to the saved Scout entry when present;
+the factory checker requires its explicit legacy host profile. The separate detached USB check remains accessible.
 Factory `1.1.0` identity has been checked through detached native USB and the separately prepared top connector.
 
 ### Seated top-connector check
 
 1. Keep the Scout seated with its USB socket unplugged. Stop and save any active wardrive, then leave Recon.
-2. Open **Node > My nodes > Scout Cap**. The entry is labeled **Top connector**.
+2. Open **Settings > Scout Cap > Troubleshooting**, then **G — Legacy GPIO check**, if offered for this
+   prepared legacy host. This is separate from the current Companion **GPIO link** status page.
 3. Press **OK** to run **Check**. The check takes a few seconds and leaves GPS running.
 4. Look for **C5 link — Verified at last check**, **Firmware — Pingequa 1.1.0**, and **Host GPS — Locked**.
    GPS may still say **Acquiring** until it obtains a fix.
 5. Press **Esc** to return to My nodes. The row now says **Last verified**. This describes the check during
    the current app session. Press **OK** in the details again to check a newly connected or restarted board.
 
-If the Scout entry is absent, review the [host-setup prerequisite](#factory-firmware-identification-over-gpio).
-A normal reboot ends a one-boot trial. The factory GPIO row can then disappear until the host connection is
-prepared again. Installing Quartermaster or flashing a different C5 image does not enable the host UART.
+If this legacy factory-check entry is absent, review the
+[host-setup prerequisite](#factory-firmware-identification-over-gpio). A normal reboot ends a one-boot
+trial; the factory checker then needs its prepared host connection again. The current **Check GPIO**
+status action remains separate and does not create that legacy UART. Installing Quartermaster or
+flashing a different C5 image does not enable it.
 
 The following examples show the list and details after a successful check. Their values are rendered sample data.
 
@@ -135,10 +218,17 @@ and [M5Stack's CardputerZero expansion interface](https://docs.m5stack.com/en/Ca
 
 ### Detached USB check
 
+This legacy firmware diagnostic is separate from normal Companion GPIO operation and from header USB
+routing. Opening it does not enable a USB board or change the connector settings.
+The **U — Legacy USB check** shortcut is unavailable while the current Companion setup is enabled,
+reserved or eligible for connection. Use **GPIO link** for that setup; detaching the cap alone does not
+change its host profile. Do not switch profiles merely to run a legacy check.
+
 1. Stop any wardrive or Recon. Power off the CardputerZero and detach the Scout before connecting its USB cable.
 2. Connect the detached Scout's USB socket to a CardputerZero USB host port, then start Quartermaster.
-3. Open **Node > My nodes** and press **U** for **Scout USB**. Select the Scout's native USB port. Many ESP32 devices
-   use the same USB ID. If you cannot tell them apart, connect only the Scout for this check.
+3. Open **Settings > Scout Cap > Troubleshooting**, then press **U — Legacy USB check**. The saved Scout's
+   **Troubleshooting** entry leads to the same page. Select the Scout's native USB port. Many ESP32 devices use
+   the same USB ID. If you cannot tell them apart, connect only the detached Scout for this check.
 4. For an unidentified board, verify that the selected Scout is detached and powered only over USB.
    Choose **Check** and press **OK**. The default is **Cancel**.
 5. Read the reported version. A factory Scout can also report its hardware revision, UART state, uptime and
@@ -195,7 +285,7 @@ The [manufacturer's pin table](https://www.pingequa.com/products/cardputer-adv-s
 | GPS UART | Independent GNSS connection | 12 and 14 | BCM14/15, existing host GPS configuration |
 
 Factory identification uses 115200 baud. The tested FLOW exp.3 image uses 38400 baud. Both use the same C5
-contacts, independently of the GPS UART. Selecting **Stamp C5 node** does not provide the Scout connection
+contacts, independently of the GPS UART. Selecting **C5 Serial** in the [Top connector menu](guide/top-connector.md) does not provide the Scout connection
 and can take the working GPS UART away. Reserve BCM7/22 for Scout; do not load another GPIO accessory or
 SPI CE1 function that claims those pins at the same time.
 

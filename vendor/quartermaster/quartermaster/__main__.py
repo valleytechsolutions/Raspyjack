@@ -54,16 +54,21 @@ def main(argv=None, *, scout_profile=None):
         except (ValueError, OSError) as exc:
             print("Cannot enable Pi AIO: %s" % exc, file=sys.stderr)
             return 2
-    if cardputer and scout_profile is None:
+    connector_mode = "auto"
+    if cardputer:
+        from quartermaster.nodes import scout_route
+        connector_mode = scout_route.effective(cfg)
+        if connector_mode in ("usb", "gpio"):
+            scout_profile = None
+    if cardputer and scout_profile is None and connector_mode not in ("usb", "gpio"):
         from quartermaster.nodes.scout_profile import approved
-        scout_profile = approved(cardputer=True)
+        scout_profile = approved(cardputer=True) if connector_mode == "auto" else None
         if scout_profile is None:
             from quartermaster.nodes.scout_companion_profile import approved as companion_approved
             scout_profile = companion_approved(cardputer=True, cfg=cfg)
     companion_top_reserved = False
     if cardputer:
-        from quartermaster.nodes.scout_companion_profile import companion_reserved
-        companion_top_reserved = companion_reserved(scout_profile, cardputer=True)
+        companion_top_reserved = scout_route.reserved(scout_profile, cfg, cardputer=True)
     board = topboard.TopBoard(cfg.get("top_board", "standard"), module=cfg.get("top_module", "none"),
                              cardputer=cardputer and not companion_top_reserved)
     usb_gps_serial = os.environ.get("QUARTERMASTER_USB_GPS_SERIAL", "")
@@ -98,7 +103,7 @@ def main(argv=None, *, scout_profile=None):
         elif board.active:
             print("top   %s selected; Cap/Grove UART and LoRa cap probes paused" % board.label)
         elif cardputer:
-            cap = sx1262.Cap()
+            cap = sx1262.Cap(usb_selected=scout_route.usb_wanted(cfg, mode=connector_mode))
             cap.start()
             cap.wait(10)
             print("lora  Cap LoRa-1262: %s" % ("found" if cap.found else sx1262.WORDS.get(cap.state, cap.state)))
@@ -108,6 +113,16 @@ def main(argv=None, *, scout_profile=None):
                                                            stick.port, stick.serial or "-"))
         return 0
 
+    connector_fault = cardputer and connector_mode != "auto" and scout_route.legacy_present()
+    if cardputer and connector_mode == "gpio" and not connector_fault:
+        connector_fault = not scout_route.prepare_accessories()
+    if cardputer and connector_mode == "scout" and not connector_fault:
+        ready, _ = scout_route.prepare_gpio(cardputer=True)
+        if ready:
+            from quartermaster.nodes.scout_companion_profile import approved as companion_approved
+            scout_profile = companion_approved(cardputer=True, cfg=cfg)
+        else:
+            scout_profile = None  # Keep the header reserved; expose the prerequisite in Settings.
     if not cardputer and cfg.get("gps_source") == "/dev/ttyS0":
         cfg["gps_source"] = "auto"  # A setting carried over from a Cardputer's Cap / Grove connector.
     linked_hat = not cardputer and not handheld and "QUARTERMASTER_HAT_FD" in os.environ
@@ -173,6 +188,11 @@ def main(argv=None, *, scout_profile=None):
         cleanup.callback(board.close)
         board.prepare()
         gps = GPS(cfg.get("gps_source", "auto"), candidates=gps_ports, rails=rails, power=cfg.get("gps_power", True))
+        if cardputer and not board.active:
+            # Reserve the UART before the first GPS search. USB GPS remains
+            # eligible; an explicit UART GPS preference blocks C5 Serial.
+            if scout_route.serial_enabled(cfg, reserved=companion_top_reserved or connector_fault):
+                gps.allow_uart = False
         if board.active:
             gps.allow_uart = board.gps_enabled
             if board.gps_enabled:
@@ -192,7 +212,9 @@ def main(argv=None, *, scout_profile=None):
             extra["top_board"] = board
         if cardputer and scout_profile is not None:
             extra["scout_profile"] = scout_profile
-        cap = sx1262.Cap(rails, cardputer=cardputer, reserved=board.active or companion_top_reserved)
+        if connector_fault:
+            extra["top_connector_fault"] = True
+        cap = sx1262.Cap(rails, cardputer=cardputer, reserved=board.active or companion_top_reserved or connector_fault)
         if aio is not None:
             extra["pi_aio"] = aio
             cap = sx1262.AioCap(enabled=True, wiring_ready=aio.ready, tcxo_voltage=aio.tcxo_voltage)

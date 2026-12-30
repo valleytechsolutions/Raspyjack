@@ -76,6 +76,8 @@ UNPLUGGED = "The stick was unplugged"
 NO_TUNE = "The stick cannot tune to this frequency"
 NO_GAIN = "The gain could not be set"
 NO_PPM = "The clock correction could not be set"
+V4_DRIVER = "Blog V4 driver not confirmed. Check Radio > Stick."
+V4L_DRIVER = "Blog V4L driver not confirmed. Check Radio > Stick."
 OTHER_STICK = "Two sticks are plugged in. Listen chose one itself"
 LOUD = "Very strong signal. A lower gain sounds better"
 FULL = "Storage is almost full (under 32 MB free)"
@@ -260,7 +262,9 @@ class Ear:
     def __init__(self, path):
         self.path, self.at, self.text = Path(path), 0, ""
         self.opened = self.gone = self.flooded = False
+        self.v4 = self.v4l = False
         self.serial = self.gain = ""
+        self.blog_model = ""
         self.notes = []
 
     def read(self):
@@ -276,17 +280,25 @@ class Ear:
         if not fresh:
             return
         self.at += len(fresh)
-        self.text = (self.text + fresh.decode("utf-8", "replace"))[-16384:]
-        text, low = self.text, self.text.lower()
+        # Inspect this bounded read before trimming retained history: a valid
+        # opening announcement must survive a busy first diagnostic chunk.
+        text = self.text + fresh.decode("utf-8", "replace")
+        self.text = text[-16384:]
+        low = text.lower()
+        self.v4 = self.v4 or check.V4_SEEN in text
+        self.v4l = self.v4l or check.V4L_SEEN in text
         if _OPEN.search(text):
             self.opened = True
         if "cb transfer status" in low or "library error" in low:
             self.gone = True
         using = check._USING.search(text)
         if using is not None and not self.serial:
-            for index, _, number in check._LISTED.findall(text):
+            for index, description, number in check._LISTED.findall(text):
                 if index == using.group(1):
                     self.serial = number.strip()[:40]
+                    model = tuple(part.strip() for part in description.split(","))
+                    self.blog_model = {("RTLSDRBlog", "Blog V4"): "v4",
+                                       ("RTLSDRBlog", "Blog V4L"): "v4l"}.get(model, "")
         gain = _GAIN.findall(text)
         if gain:
             self.gain = "auto" if gain[-1] == "automatic" else gain[-1]
@@ -666,12 +678,15 @@ class Session:
     `view` and `told`; body() does the work on the thread that has the stick."""
 
     def __init__(self, want, squelch=0, volume="medium", folder=None, plugged=None, serial="", pi=False, gain=None,
-                 epoch=time.time, free=shutil.disk_usage, ready=None):
+                 epoch=time.time, free=shutil.disk_usage, ready=None, v4=False, v4l=False):
         self.want, self.squelch, self.volume = want, squelch, volume
+        self.muted = False          # this session's speaker only; recordings and saved volume stay unchanged
         self.folder, self.plugged, self.serial, self.pi = folder, plugged or (lambda: True), serial, pi
         self.gain = gain or tones.speaker_gain
         self.epoch, self.free = epoch, free
         self.ready = ready or _ready
+        self.v4 = bool(v4)
+        self.v4l = bool(v4l)
         self.view = View(STARTING, want.hz, want.mode, 0.0, True, "", "", None)
         # (how many things were told, the words, "good", "warn" or "bad"): the screen shows each new one once.
         self.told = (0, "", "")
@@ -807,18 +822,28 @@ class Session:
                     radio = None
                     return ended_words(ear.text, self.plugged(), first is not None, self.pi)
                 if sound:
+                    # A V4 or V4L can produce PCM with an incompatible driver.
+                    # Confirm the running driver before playing or saving it;
+                    # stderr may arrive in pieces, so the normal startup budget
+                    # remains available. Generic receivers keep their old path.
+                    if first is None or not self._compatible(ear):
+                        ear.read()
                     sound, carry = carry + sound, b""
                     if len(sound) % 2:
                         sound, carry = sound[:-1], sound[-1:]
                     first, last = first if first is not None else now, now
-                    if want == running and sound:
+                    if want == running and sound and self._compatible(ear):
                         level, opened, played, kept = chain.feed(sound, self.squelch, VOLUMES.get(self.volume, 0.2))
                         pacer.add(played)
                         if self._recorder is not None:
                             self._recorder.put(kept)
                         self._show(PLAYING if opened else QUIET, running, level, opened, ear, chain)
-                if speaker is not None and (self._loudness[0] is not None or now - spawned > 2.5):
+                if speaker is not None and self._compatible(ear) and (self._loudness[0] is not None or now - spawned > 2.5):
                     for piece in pacer.due(now):
+                        # Gate at dispatch so already paced audio is muted too. Keep draining at the normal
+                        # rate: unmuting resumes the live stream, not a backlog, and recording stays upstream.
+                        if self.muted:
+                            piece = bytes(len(piece))
                         if not speaker.play(piece, pacer.rate, self._loudness[0] or 1.0, now):
                             return NO_SPEAKER
                 if now - checked >= 0.1:
@@ -834,6 +859,19 @@ class Session:
             speaker.shut()
         return ""
 
+    def _required_model(self, ear):
+        # The sysfs identity is only a claim about the intended receiver. If
+        # rtl_fm chose a different serial, use its selected-device listing.
+        # Another identified V4/V4L must not bypass the same compatibility check.
+        other = self.serial and ear.serial and self.serial != ear.serial
+        if other or not (self.v4 or self.v4l):
+            return ear.blog_model
+        return "v4l" if self.v4l else "v4"
+
+    def _compatible(self, ear):
+        model = self._required_model(ear)
+        return ear.v4l if model == "v4l" else ear.v4 if model == "v4" else True
+
     def _watch(self, ear, speaker, now, spawned, first, last, steady):
         """What is looked at ten times a second: what rtl_fm said, whether sound still comes, the recording and
         the speaker's slider. "" or why Listen must end."""
@@ -844,6 +882,8 @@ class Session:
             return UNPLUGGED if not self.plugged() else "The stick stopped sending. Unplug it and plug it in again"
         if first is None and now - spawned > self.start_wait:
             return UNPLUGGED if not self.plugged() else "The stick opened but sent nothing. Check it in Stick"
+        if first is not None and not self._compatible(ear) and now - spawned > self.start_wait:
+            return V4L_DRIVER if self._required_model(ear) == "v4l" else V4_DRIVER
         for late in [item for item in self._late if item.done.is_set()]:
             self._late.remove(late)
             self.tell(late.note, "good" if late.saved else "warn")
@@ -852,7 +892,7 @@ class Session:
         if speaker.proc is not None and wanted is not None and abs(wanted - speaker.gain) > 0.05 * speaker.gain:
             speaker.shut()          # the slider moved: the next piece opens a player at the new loudness
         recorder = self._recorder
-        if self.recording and recorder is None and first is not None and steady is not None:
+        if self.recording and recorder is None and first is not None and steady is not None and self._compatible(ear):
             recorder = self._recorder = Recorder(self.folder, steady.hz, steady.mode, self.epoch, self.free)
             recorder.start()
         elif not self.recording and recorder is not None and not recorder.ending:

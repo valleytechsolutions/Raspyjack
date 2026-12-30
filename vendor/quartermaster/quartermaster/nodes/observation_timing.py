@@ -164,12 +164,32 @@ class SourceClock:
         """None rejects stale association; unknown preserves an unplaced record."""
         if not timed_fields(fields) or self.session is None or fields[2] != self.session:
             return None
+        return self._map_interval(fields[2], fields[3], int(fields[4], 16), int(fields[5], 16), now)
+
+    @_locked
+    def confirmed_at(self, now):
+        """Read current clock evidence without sending a probe or changing it."""
+        return self.epoch is not None and self.session is not None and self.confirmed and \
+            self.anchor is not None and self.first is not None and \
+            type(now) in (int, float) and math.isfinite(now) and \
+            0 <= now - self.anchor.received <= MAX_ANCHOR_AGE
+
+    @_locked
+    def map_interval(self, session, boot, earliest, latest, now):
+        """Map an independently validated source interval without inventing a Wi-Fi record."""
+        if not hex_field(session, 16, True) or not hex_field(boot, 8, True) or \
+                any(type(value) is not int or not 0 <= value <= 0xffffffff for value in (earliest, latest)):
+            return None
+        return self._map_interval(session, boot, earliest, latest, now)
+
+    def _map_interval(self, session, boot, earliest, latest, now):
+        if self.session is None or session != self.session:
+            return None
         unknown = {"position_unknown": True, "observation_timing": CAPABILITY}
         anchor = self.anchor
-        if anchor is None or not self.confirmed or fields[3] != anchor.boot or \
+        if anchor is None or not self.confirmed or boot != anchor.boot or \
                 not math.isfinite(now) or not 0 <= now - anchor.received <= MAX_ANCHOR_AGE:
             return unknown
-        earliest, latest = (int(value, 16) for value in fields[4:6])
         width = (latest - earliest) & 0xffffffff
         since_session = (earliest - self.first.uptime) & 0xffffffff
         if width >= 0x80000000 or since_session >= 0x80000000:
@@ -218,7 +238,8 @@ def companion_fields(line):
         source, offset = parts[1], 2
     scoped = parts[offset:]
     scoped[0] = scoped[0].removeprefix("@")
-    if not (clock_fields(scoped) or timed_fields(scoped)):
+    from quartermaster.nodes.aircraft import parse_record
+    if not (clock_fields(scoped) or timed_fields(scoped) or parse_record(scoped) is not None):
         raise ProtocolError("Invalid timing record")
     return [part.encode("ascii") for part in parts], scoped[0].encode("ascii"), offset, source
 

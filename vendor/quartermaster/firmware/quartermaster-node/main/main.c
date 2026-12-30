@@ -170,6 +170,12 @@ void node_hello(proto_hello_t *h)
 #if NODE_OBSERVATION_CLOCK
     h->caps = node.no_ble ? CHIP_CAPS "+espnow+coord1+obsclock1" : CHIP_CAPS "+ble+espnow+coord1+obsclock1";
 #endif
+#if CONFIG_IDF_TARGET_ESP32C5 && NODE_OBSERVATION_CLOCK && !NODE_SCOUT_BOARD
+    /* Explicitly certify opaque D relay and remote CLOCK while Wi-Fi is idle.
+     * This source change does not promote any already-built firmware image. */
+    h->caps = node.no_ble ? CHIP_CAPS "+espnow+coord1+obsclock1+adsbrelay1" :
+                           CHIP_CAPS "+ble+espnow+coord1+obsclock1+adsbrelay1";
+#endif
 #if NODE_SCOUT_GPIO_FLOW
     h->caps = node.no_ble ? CHIP_CAPS "+espnow+gpio-flow2+coord1" : CHIP_CAPS "+ble+espnow+gpio-flow2+coord1";
 #endif

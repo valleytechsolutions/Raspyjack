@@ -26,6 +26,8 @@ LISTEN_STATUSES = (
     ui_message('The stick cannot tune to this frequency'),
     ui_message('The gain could not be set'),
     ui_message('The clock correction could not be set'),
+    ui_message('Blog V4 driver not confirmed. Check Radio > Stick.'),
+    ui_message('Blog V4L driver not confirmed. Check Radio > Stick.'),
     ui_message('Two sticks are plugged in. Listen chose one itself'),
     ui_message('Very strong signal. A lower gain sounds better'),
     ui_message('Storage is almost full (under 32 MB free)'),
@@ -158,6 +160,7 @@ class ListenScreen(Screen):
         self.squelch = cfg.get("listen_squelch", 0)
         self.gain = cfg.get("listen_gain", -1)
         self.volume = cfg.get("listen_volume", "medium")
+        self.muted = False
         self.band = listen.band(cfg.get("listen_band", ""), self.country)
         self.hz, self.mode, self.size = cfg.get("listen_hz", 0), cfg.get("listen_mode", listen.WFM), \
             cfg.get("listen_step", 0)
@@ -218,7 +221,9 @@ class ListenScreen(Screen):
         session = listen.Session(
             self.want(app), self.squelch, self.volume, folder=app.root / FOLDER,
             plugged=lambda: any(item["port"] == port for item in stick_screens.plugged(app)),
-            serial=known.serial if known is not None else "", pi=bool(app.square))
+            serial=known.serial if known is not None else "", pi=bool(app.square),
+            v4=sticks.v4(known), v4l=sticks.v4l(known))
+        session.muted = self.muted
         job = runner.Stream(listen.NAME, session.body, cancel=lambda: bool(stick_screens.scanning(app)))
         job.on_end = lambda: app.call_soon(lambda: self.ended(app, job))
         busy = tool.start(job)
@@ -276,7 +281,9 @@ class ListenScreen(Screen):
     # Keys
     def hints(self, app):
         if self.playing():
-            return [("Z/C", ui_message("Tune")), ("F/X", ui_message("Squelch")), ("R", ui_message("Rec")), ("O", ui_message("More")), ("Esc", ui_message("Back"))]
+            sound = ("U", ui_message("Unmute") if self.muted else ui_message("Mute")) if self.mode == listen.WFM else \
+                ("F/X", ui_message("Squelch"))
+            return [("Z/C", ui_message("Tune")), sound, ("R", ui_message("Rec")), ("O", ui_message("More")), ("Esc", ui_message("Back"))]
         return [("OK", ui_message("Listen")), ("P", ui_message("Presets")), ("O", ui_message("More")), ("Esc", ui_message("Back"))]
 
     def handle(self, key, app):
@@ -299,7 +306,7 @@ class ListenScreen(Screen):
         if name == "ENTER":
             return self.act(app, "toggle")
         action = {"P": "presets", "M": "mode", "S": "step", "G": "gain", "V": "volume", "R": "record",
-                  "L": "recordings", "O": "more"}.get(name)
+                  "L": "recordings", "O": "more", "U": "mute"}.get(name)
         if action:
             return self.act(app, action)
         if key.char and (key.char.isdigit() or key.char == "."):
@@ -342,6 +349,11 @@ class ListenScreen(Screen):
             if self.session is not None:
                 self.session.volume = self.volume
             app.toast(ui_message("Volume %s") % volume_words(self.volume).lower(), GOLD, 2)
+        elif action in ("mute", "mute_on", "mute_off"):
+            self.muted = action == "mute_on" or (action == "mute" and not self.muted)
+            if self.session is not None:
+                self.session.muted = self.muted
+            app.toast(ui_message("Speaker muted") if self.muted else ui_message("Speaker unmuted"), GOLD, 2)
         elif action in ("record", "record_on", "record_off"):
             if not self.playing():
                 app.toast(ui_message("Nothing is playing to record"), MUTED, 3)
@@ -364,6 +376,7 @@ class ListenScreen(Screen):
                    ("step", ui_message("Step"), listen.STEP_WORDS.get(self.size, "")),
                    ("gain", ui_message("Gain"), listen_words(listen.gain_words(self.gain))),
                    ("volume", ui_message("Volume"), volume_words(self.volume)),
+                   ("mute_off", ui_message("Unmute"), "") if self.muted else ("mute_on", ui_message("Mute"), ""),
                    ("record_off", ui_message("Stop recording"), "") if recording else ("record_on", ui_message("Record"), ""),
                    ("recordings", ui_message("Recordings"), "")]
         app.push(Picker(ui_message("Listen"), options, None, lambda action: self.act(app, action)))
@@ -414,6 +427,8 @@ class ListenScreen(Screen):
         if self.playing():
             if view.hz != self.hz or view.mode != self.mode:
                 return listen_words(listen.STATE_WORDS[listen.TUNING]), GOLD
+            if self.muted and view.state in (listen.PLAYING, listen.QUIET):
+                return ui_message("Speaker muted"), MUTED
             if view.state == listen.PLAYING:
                 return listen_words(listen.STATE_WORDS[view.state]), GREEN
             return listen_words(listen.STATE_WORDS.get(view.state, ui_message("Starting"))), MUTED if view.state == listen.QUIET else GOLD

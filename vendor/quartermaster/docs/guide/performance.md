@@ -194,10 +194,30 @@ The compactor still retains the metadata and extrema needed for each device; it 
 After each part is accounted for, its background worker releases the temporary address-count map
 before waiting or processing the next part. Recording retention and revisit rules are unchanged.
 
-Alert file writes and syncs use a separate lock from live alert display state. Slow storage can still
-delay the writer, but it no longer holds the banner and counter lock. Accepted writes, explicit discard
-and close retain their existing ordering. These changes do not shorten radio dwell or prove faster
-over-the-air scanning.
+Alert file writes run on a separate worker, so a slow write or sync does not stop the detector from
+grading a newly arrived alert. Its serialized backlog is limited to 1,024 records and 1 MiB, including
+the record being written. If storage stays unavailable long enough to fill that backlog, notifications
+continue and the screen reports an incomplete alert log; Diagnostics records the refused and failed
+writes. The primary wardrive recording has its own storage and error reporting.
+
+If a full, read-only or failing card prevents old recording summaries from being stored, the app
+pauses admission of new Wi-Fi and Bluetooth observations once the rich-record limit is reached.
+Radio scanning, GPS and alert detection continue. The screen says why recording is paused, and
+Diagnostics and the saved summary retain counts of observations that were not recorded, even after
+recovery. These are observation counts, not unique-network counts. Previously accepted records stay
+available for saving; no later GPS position is assigned to skipped observations.
+
+Transient storage failures are retried at a bounded interval. Recording resumes after successful
+persistence and memory retirement. A summary ownership or rollback failure instead requires Stop + save
+and a new recording; the app does not silently declare that recording complete. These safeguards bound
+recording growth during an error, but cannot guarantee progress if the operating system blocks an I/O
+call indefinitely. Leave enough free storage for the drive and its final save.
+
+Stop drains accepted alert records and synchronizes the log before its storage worker finishes. If
+that takes longer than the normal stop wait, the summary reports that the alert log is still saving.
+An explicit discard fences delayed writes and removes only that session's log contribution. These
+changes preserve alert rules and radio dwell; they do not establish faster over-the-air scanning or
+on-device audio timing. See [alert storage](../design/alert-storage.md) for the bounds and lifecycle.
 
 Development reports identify ordinary internal scanners with `internal_scan_independent_count` and
 include them in the independent-radio total. `internal_background_uncontrolled` remains true when
@@ -216,3 +236,37 @@ still need the same hardware, settings, route and similar conditions.
 
 The [wardrive reference comparison](../design/wardrive-reference-models.md) describes relevant
 channel-planning, cluster and dwell mechanisms in other projects and the limits of applying them here.
+
+## Remembered names and USB recovery
+
+The private remembered-name cache keeps up to 20,000 names across drives. Its background save
+uses a stable snapshot so new observations cannot change a partially written file. Once that save
+finishes or fails, the worker releases the snapshot before waiting again; JSON is encoded in small
+chunks to avoid a second cache-sized row list. The cache format, name retention and atomic replacement
+are unchanged. These hints never replace observed names in uploads or alert matching.
+
+USB recovery also checks ownership after a helper returns. If that adapter disappeared, was replaced,
+or the drive stopped during the request, the old reply cannot mark a newer session as recovered or
+failed. The existing cooldown, attempt budget and cleanup remain in force. This protects recovery
+state; it does not reset a USB bus, change radio settings or prove the cause of a physical disconnect.
+
+These changes reduce specific allocation and recovery-state problems. Linux page faults can still
+come from program files, compressed swap and other processes. A short successful recording or a
+synthetic high-count run does not establish hours of smooth operation on every hardware setup.
+Keep a long-drive diagnostic capture when investigating intermittent paging or USB loss.
+
+## Grouped alert backlog
+
+Grouped Wi-Fi checks compare several observations from one sweep. Their memory budget includes
+snapshots being prepared, waiting for analysis and currently being analyzed. The app accepts whole
+sweeps while that budget permits, without delaying network recording to wait for detector capacity.
+Individual recognized alerts use their separate priority queue before grouped admission.
+
+If the grouped queue is overloaded, the live and saved views report **Some grouped Wi-Fi alert checks
+skipped**. Diagnostics and the performance report retain the number of skipped checks and observations.
+This warning describes missed grouped analysis, not discarded network recordings. Under sustained
+overload some grouped incidents can be missed; a detector that stops returning can still delay alerts.
+The budget limits one source of memory growth, not all application or operating-system memory.
+
+Existing channel assignments, scan timing, saved settings and GPS behavior are unchanged. Review a
+long-drive diagnostic capture when evaluating performance on physical hardware.

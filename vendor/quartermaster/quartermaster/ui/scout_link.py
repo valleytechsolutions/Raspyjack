@@ -40,11 +40,21 @@ _EXPLICIT_ERRORS = frozenset((
     "Scout connection was cancelled",
     "This node is already connected or the node limit is reached",
 ))
+_HOST_ERRORS = frozenset((
+    "Scout GPIO link is not configured.", "CardputerZero only", "CardputerZero model not verified",
+    "Top connector GPIO switch driver is not verified", "Top connector GPIO switch is not binary",
+    "Top connector GPIO switch has an active or unknown trigger", "Top connector GPIO switch state is not verified",
+    "Scout power is off", "FLOW2 UART still owns the Scout pins", "FLOW2 UART module is loaded",
+    "FLOW2 UART remains enabled in device tree", "FLOW2 UART driver is bound",
+    "Display SPI chip select still reserves BCM7", "Secondary SPI chip select must already be disabled",
+    "Second SPI device is active",
+))
 
 
 def available(app):
     profile = getattr(app, "_scout_profile", None)
-    if not scout_gpio.supported(app):
+    from quartermaster.nodes.scout_route import gpio_allowed
+    if not scout_gpio.supported(app) or not gpio_allowed(app):
         return False
     if type(profile) is CompanionProfile:
         return CompanionConnector(cardputer=True, enabled=True, profile=profile).available()
@@ -75,24 +85,6 @@ def _format_error(error):
     return node_status(scout_gpio.scout_error(error))
 
 
-def _prompt_disable(app):
-    if not scout_gpio.companion_can_disable(app) or not hasattr(app, "disable_scout_companion"):
-        return False
-
-    def confirm_disable():
-        if app.disable_scout_companion() and isinstance(app.screen, (ScoutLink, ScoutLinkStatus)):
-            app.pop()
-
-    app.confirm(
-        ui_message("Disable Scout Companion?"),
-        ui_message("Stop automatic top-connector connection. Restart Quartermaster to restore top-port accessories."),
-        ui_message("Disable"),
-        confirm_disable,
-        danger=True,
-    )
-    return True
-
-
 class ScoutLink(Screen):
     title = ui_message("SCOUT CAP")
     refresh = .5
@@ -108,20 +100,15 @@ class ScoutLink(Screen):
         if self.worker:
             return [("Esc", ui_message("Cancel"))]
         recovery = scout_gpio.recovery_required(app)
-        disable = [("D", ui_message("Disable"))] if scout_gpio.companion_can_disable(app) and \
-            not scout_gpio.recovery_busy(app) else []
         if available(app) and not scout_gpio.blocked(app, recovery=recovery, allow_preempt_auto=True):
-            return [("OK", ui_message("Recover C5") if recovery else ui_message("Connect C5")), *disable,
+            return [("OK", ui_message("Recover C5") if recovery else ui_message("Connect C5")),
                     ("Esc", ui_message("Back"))]
-        return [*disable, *super().hints(app)]
+        return super().hints(app)
 
     def handle(self, key, app):
         if key == "ENTER" and not key.repeat:
             self.start(app)
             return True
-        if key == "D" and not key.repeat and not self.worker and not scout_gpio.recovery_busy(app):
-            if _prompt_disable(app):
-                return True
         return super().handle(key, app)
 
     def start(self, app):
@@ -269,32 +256,205 @@ class ScoutLink(Screen):
         c.text((10, TOP + 117), footer, font("ui", 9), MUTED)
 
 
-class ScoutLinkStatus(Screen):
-    title = ui_message("SCOUT GPIO LINK")
-    refresh = .5
+class ScoutHelp(Screen):
+    title = ui_message("SCOUT CAP")
+    DETAILS = (
+        ui_message("Keep Scout seated with its USB socket empty."),
+        ui_message("GPIO link checks host readiness without changing pins."),
+        ui_message("Use supported Companion 0.4.1 or newer for this GPIO link."),
+        ui_message("Use Connect C5 or Recover C5 only when offered."),
+        ui_message("Scanner uses the selected bands and Bluetooth. Hub relays nodes."),
+    )
 
-    def __init__(self, node_id):
-        self.node_id = node_id
+    @staticmethod
+    def legacy_gpio(app):
+        from quartermaster.ui.scout_usb import current_companion
+        return (scout_gpio.supported(app) and getattr(app, "_scout_profile", None) is None and
+                scout_gpio.factory_bands_available(app) and not current_companion(app) and
+                not app.nodes.scout_top_connected())
 
     def hints(self, app):
-        if scout_gpio.companion_can_disable(app) and not scout_gpio.recovery_busy(app):
-            return [("D", ui_message("Disable")), ("Esc", ui_message("Back"))]
+        if scout_gpio.supported(app):
+            from quartermaster.ui.scout_usb import current_companion
+            if not current_companion(app):
+                legacy = [("G", ui_message("Legacy GPIO check"))] if self.legacy_gpio(app) else []
+                return [*legacy, ("U", ui_message("Legacy USB check")), ("Esc", ui_message("Back"))]
         return super().hints(app)
 
     def handle(self, key, app):
-        if key == "D" and not key.repeat and not scout_gpio.recovery_busy(app):
-            if _prompt_disable(app):
-                return True
+        if key == "G" and not key.repeat and self.legacy_gpio(app):
+            app.push(scout_gpio.ScoutGPIO())
+            return True
+        if key == "U" and not key.repeat and scout_gpio.supported(app):
+            from quartermaster.ui.scout_usb import ScoutUSB
+            app.push(ScoutUSB())
+            return True
         return super().handle(key, app)
 
     def render(self, c, app):
         if not scout_gpio.supported(app):
             return empty_state(c, "chip", ui_message("Scout link unavailable"), ui_message("CardputerZero only"))
-        node = app.nodes.node(self.node_id)
+        c.text((10, TOP + 1), ui_message("Troubleshooting"), font("bold", 12), TEXT)
+        y = TOP + 22
+        for text in self.DETAILS:
+            for line in c.wrap(text, W - 20, font("ui", 9)):
+                c.text((10, y), line, font("ui", 9), MUTED)
+                y += 12
+            y += 3
+
+
+class ScoutLinkStatus(Screen):
+    title = ui_message("SCOUT GPIO LINK")
+    refresh = .5
+
+    def __init__(self, node_id=None):
+        self.node_id = node_id
+        self.checked_at = None
+        self.host_result = None
+        self.show_check = False
+
+    def node(self, app):
+        return app.nodes.node(self.node_id) if self.node_id else {}
+
+    def host_check(self, app, *, refresh=False):
+        """Inspect host prerequisites only; never open or recover a radio."""
+        now = time.monotonic()
+        if not refresh and self.checked_at is not None and 0 <= now - self.checked_at < 5:
+            return self.host_result
+        profile = getattr(app, "_scout_profile", None)
+        if isinstance(profile, FirmwareProfile):
+            ready = scout_gpio._flow_configured(app) and available(app)
+            reason = "" if ready else "Scout GPIO link is not configured."
+        else:
+            from quartermaster.nodes.scout_companion_profile import host_ready
+            try:
+                ready, reason = host_ready(cardputer=getattr(app, "cardputer", False) is True)
+            except (OSError, ValueError):
+                ready, reason = False, ""
+        from quartermaster.nodes.scout_route import gpio_allowed
+        ready = ready is True
+        if reason == "Top connector USB mux must already be disabled":
+            reason = ui_message("Header USB is enabled. Scout GPIO cannot connect in this mode.")
+        elif reason == "FLOW2 profile is configured":
+            reason = ui_message("Legacy Scout GPIO profile is configured.")
+        elif type(reason) is str and reason in _HOST_ERRORS:
+            reason = scout_gpio.scout_error(reason)
+        elif not ready or reason:
+            ready, reason = False, ui_message("Host check unavailable. Review the Scout GPIO setup.")
+        if ready and not gpio_allowed(app):
+            ready, reason = False, ui_message("Scout GPIO is not the active connector mode.")
+        self.checked_at = now
+        self.host_result = bool(ready), reason
+        return self.host_result
+
+    def connection_action(self, app):
+        node = self.node(app)
+        if not scout_gpio.supported(app) or busy(app) or node.get("wireless"):
+            return None
+        recovery = scout_gpio.recovery_required(app, node or None)
+        # A status check on a live link must never call ScoutLink.start(), which
+        # deliberately replaces an existing connection during explicit recovery.
+        if node.get("connected") and not recovery:
+            return None
+        from quartermaster.nodes.esp32 import IDENTITY_REVIEW, IDENTITY_SAVE_FAILED, IDENTITY_SAVING
+        if node.get("error") in (IDENTITY_REVIEW, IDENTITY_SAVE_FAILED, IDENTITY_SAVING):
+            return None
+        expected = getattr(getattr(app, "_scout_profile", None), "expected_factory_id", None)
+        if self.node_id and (node.get("board") != "scout-c5" or expected and expected != self.node_id):
+            return None
+        if any(other.get("connected") and other.get("id") != self.node_id
+               for other in scout_gpio.scout_nodes(app)):
+            return None
+        if (not self.host_check(app)[0] or not available(app) or
+                scout_gpio.blocked(app, recovery=recovery, allow_preempt_auto=True)):
+            return None
+        return ui_message("Recover C5") if recovery else ui_message("Connect C5")
+
+    def hints(self, app):
+        if not scout_gpio.supported(app):
+            return super().hints(app)
+        action = self.connection_action(app)
+        return ([('OK', action)] if action else []) + [("R", ui_message("Check GPIO")), ("Esc", ui_message("Back"))]
+
+    def handle(self, key, app):
+        if not key.repeat and scout_gpio.supported(app):
+            if key == "R":
+                self.host_check(app, refresh=True)
+                self.show_check = True
+                return True
+            if key == "ENTER":
+                # Recheck on the explicit action in case the host changed since
+                # the page was drawn. The actual connector repeats its preflight.
+                self.host_check(app, refresh=True)
+                if self.connection_action(app):
+                    app.push(ScoutLink())
+                return True
+        return super().handle(key, app)
+
+    def render_check(self, c, app, node):
+        ready, reason = self.host_check(app)
+        gps, gps_color = scout_gpio.gps_status(app)
+        usb = node.get("connected") and not node.get("transport", "").startswith("scout-gpio-")
+        if usb:
+            reason = ui_message("Scout is connected by USB. GPIO has not been verified.")
+        sampled = (node.get("transport_status") or {}).get("sampled_at")
+        fresh = type(sampled) in (int, float) and math.isfinite(sampled) and 0 <= time.monotonic() - sampled <= 5
+        automatic = scout_gpio.recovery_view(app, node or None)
+        interrupted = scout_gpio.recovery_required(app, node or None)
+        link = ui_message("Not connected")
+        if usb:
+            link = ui_message("USB connection")
+        elif automatic:
+            link = automatic["word"]
+        elif interrupted:
+            link = ui_message("Interrupted")
+        elif node.get("connected"):
+            link = ui_message("Live") if fresh else ui_message("Waiting for status")
+        c.text((10, TOP + 2), ui_message("Scout Cap · GPIO link"), font("bold", 12), TEXT)
+        rows = ((ui_message("Host GPS"), gps, gps_color),
+                (ui_message("C5 link"), link, MUTED),
+                (ui_message("Host check"), ui_message("Ready") if ready else ui_message("Unavailable"), GOLD if ready else AMBER))
+        for index, (label, value, color) in enumerate(rows):
+            y = TOP + 25 + index * 17
+            c.text((10, y), label, font("ui", 10), MUTED)
+            c.text((98, y), value, font("bold", 10), color, width=W - 108)
+        action = self.connection_action(app)
+        expected = getattr(getattr(app, "_scout_profile", None), "expected_factory_id", None)
+        identity_ok = (not node.get("wireless") and node.get("board") == "scout-c5" and
+                       (expected is None or expected == node.get("id")))
+        live = (ready and fresh and node.get("connected") and not usb and identity_ok and
+                not node.get("error") and not interrupted and
+                (not automatic or automatic.get("state") == "connected"))
+        blocker = "" if reason else scout_gpio.blocked(app, recovery=interrupted, allow_preempt_auto=True)
+        # Only activity-only connection blockers are irrelevant to this verified
+        # live link. A worker or another owner can still require attention.
+        if live and blocker in (ui_message("Stop the wardrive first"), ui_message("Stop Recon first")):
+            blocker = ""
+        detail = reason or blocker or (
+            automatic["detail"] if automatic and not live else
+            ui_message("Scout link needs recovery before reconnecting.") if interrupted else
+            _format_error(node.get("error")) or (
+            ui_message("Scout link unavailable") if node.get("connected") and not identity_ok else
+            ui_message("The existing Scout connection is unchanged.") if live else
+            ui_message("Waiting for status") if node.get("connected") else
+            ui_message("Press OK to connect the reviewed node firmware.") if action else
+            ui_message("Enable Scout GPIO setup first")))
+        for index, line in enumerate(c.wrap(detail, W - 20, font("ui", 10))[:3]):
+            c.text((10, TOP + 79 + index * 12), line, font("ui", 10), MUTED if ready else AMBER)
+        c.text((10, TOP + 119), ui_message("This check does not change pins or connect the C5."), font("ui", 9), MUTED,
+               width=W - 20)
+
+    def render(self, c, app):
+        if not scout_gpio.supported(app):
+            return empty_state(c, "chip", ui_message("Scout link unavailable"), ui_message("CardputerZero only"))
+        node = self.node(app)
         status = node.get("transport_status") or {}
         sampled = status.get("sampled_at")
         interrupted = scout_gpio.recovery_required(app, node)
         automatic = scout_gpio.recovery_view(app, node)
+        if self.show_check or not interrupted and not automatic and (
+                not node.get("connected") or not node.get("transport", "").startswith("scout-gpio-")):
+            return self.render_check(c, app, node)
         current = (not interrupted and node.get("connected") and type(sampled) in (int, float) and
                    math.isfinite(sampled) and 0 <= time.monotonic() - sampled <= 5)
         current = current and not (automatic and automatic["state"] in ("waiting", "recovering", "failed", "cancelled"))

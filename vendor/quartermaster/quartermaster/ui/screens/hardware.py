@@ -5,7 +5,7 @@ import re
 
 from quartermaster.system.language import message as ui_message
 from quartermaster.system.language import count_message, join_messages
-from quartermaster.aircraft import adsb, hackrf
+from quartermaster.aircraft import adsb, adsbee, hackrf
 from quartermaster.lora import mesh, sx1262
 from quartermaster.nodes.esp32 import NOT_PLUGGED
 from quartermaster.system import hardware, powerguard, radio_choices, wifi_health
@@ -175,7 +175,7 @@ class Hardware(Screen):
         for node in app.nodes.found():
             cards.append({"tag": "NEW", "color": GOLD, "title": ui_message("New node found  ") + default_name(node),
                           "detail": ui_message("Add it under Node > My nodes.")})
-        for card in (self.aircraft_card(app, status), self.lora_card(app, status)):
+        for card in (self.aircraft_card(app, status), self.unselected_adsbee_card(app), self.lora_card(app, status)):
             if card is not None:
                 cards.append(card)
         fix = app.gps.snapshot()
@@ -377,28 +377,53 @@ class Hardware(Screen):
         return None
 
     @staticmethod
+    def unselected_adsbee_card(app):
+        """Expose cached passive discovery without changing or opening the selected source."""
+        if app.cfg.get("adsb_source") == "adsbee" or not getattr(app.hw, "adsbees", []):
+            return None
+        return {"tag": "USB", "color": MUTED, "title": ui_message("Aircraft (ADSBee USB)"),
+                "right": ui_message("Not selected"), "detail": adsbee_selection_hint(), "detail_color": MUTED}
+
+    @staticmethod
     def aircraft_card(app, status):
-        """The RTL-SDR stick, when aircraft are on in Settings or one is plugged in. On Auto, while one is plugged
-        in or the wardrive listens with it."""
+        """The selected aircraft source, with no serial or SDR opened by the screen."""
         selected_hackrf = app.cfg.get("adsb_source") == "hackrf"
-        plugged = getattr(app.hw, "hackrfs" if selected_hackrf else "sdr", [])
+        selected_adsbee = app.cfg.get("adsb_source") == "adsbee"
+        plugged = getattr(app.hw, "adsbees" if selected_adsbee else "hackrfs" if selected_hackrf else "sdr", [])
+        node_status = aircraft_node_status(app)
+        node_source = bool(node_status.get("present"))
         on = app.cfg.get("adsb", "auto")
         live = status.get("adsb") if status is not None else None
-        if not selected_hackrf and not plugged and (on is False or on == "auto" and live is None):
+        if not (selected_hackrf or selected_adsbee or node_source) and not plugged and \
+                (on is False or on == "auto" and live is None):
             return None
-        card = {"tag": "SDR", "color": GOLD, "title": ui_message("Aircraft (HackRF experimental)") if selected_hackrf else
+        card = {"tag": "USB" if selected_adsbee else "SDR", "color": GOLD,
+                "title": ui_message("Aircraft (ADSBee USB)") if selected_adsbee else ui_message("Aircraft (HackRF experimental)") if selected_hackrf else
                 ui_message("Radio for aircraft (RTL-SDR)")}
+        if node_source and not plugged:
+            card.update(tag="NODE", title=join_messages(" · ", (ui_message("Aircraft"), "ADSBee",
+                                                               ui_message("wireless"))))
         detail = ""
         if on is False:
             state = adsb.OFF
         elif live is not None:
             state = live["state"]
-            detail = live.get("detail", "") if selected_hackrf else ""
+            detail = live.get("detail", "") if selected_hackrf or selected_adsbee or node_source else ""
+        elif selected_adsbee:
+            ready, detail = adsbee_ready(app)
+            state = adsb.READY if ready else adsb.NO_DONGLE
+            if ready:
+                detail = ui_message("Ready: decoded aircraft over USB. GPS stays separate.")
         elif selected_hackrf:
             ready, detail = hackrf_ready(app)
             state = adsb.READY if ready else adsb.NO_TOOLS if plugged else adsb.NO_DONGLE
             if ready:
                 detail = ui_message("Ready: 1090 MHz, 2.4 MS/s. Extra CPU and USB load.")
+        elif node_source:
+            state = adsb.SYSTEM if getattr(app.hw, "sky_use", "") == adsb.SYSTEM else \
+                adsb.READY if node_status.get("ready") else adsb.STARTING if node_status.get("sources") else adsb.FAILED
+            if state != adsb.SYSTEM:
+                detail = node_status["detail"] or ui_message("Ready")
         elif not plugged:
             state = adsb.NO_DONGLE
         elif getattr(app.hw, "sky_use", "") == adsb.SYSTEM:
@@ -408,6 +433,8 @@ class Hardware(Screen):
         else:
             state = getattr(app.hw, "sky_use", "") or adsb.READY
         card["detail"] = detail or (adsb.PI_WORDS if app.square else adsb.WORDS)[state]
+        if selected_adsbee:
+            card["detail"] = _adsbee_words(card["detail"])
         view = (ui_message("K3: Aircraft") if app.square else ui_message("A: viewer")) if sky_ready(app)[0] else ""
         if state in (adsb.RUNNING, adsb.SYSTEM):
             count = ui_message("%d aircraft") % live["aircraft"] if live is not None else ""
@@ -415,7 +442,7 @@ class Hardware(Screen):
         elif state == adsb.OFF:
             card.update(color=FAINT, detail_color=FAINT, right=view)
         elif state != adsb.READY:
-            card.update(color=AMBER, edge=AMBER, detail_color=AMBER)
+            card.update(color=AMBER, edge=AMBER, detail_color=AMBER, right=view)
         else:
             card["right"] = view
         return card
@@ -574,23 +601,37 @@ def hackrf_ready(app):
 
 
 def sky_ready(app):
-    """Whether the aircraft viewer can show anything now, and why not: an RTL-SDR stick must be plugged in and
-    rtl_adsb installed. During a wardrive the viewer reads what the wardrive hears, so the wardrive must listen."""
+    """Whether the selected source is ready for the viewer, without opening it.
+
+    During a wardrive the viewer shares that receiver, so the wardrive must listen.
+    """
     if app.wardriving:
         live = app.drive.aircraft
         if live is None:
             return False, ui_message("This wardrive does not listen for aircraft")
         status = live.status()
         state = status["state"]
-        detail = status.get("detail") if app.cfg.get("adsb_source") == "hackrf" else ""
+        detail = status.get("detail") if app.cfg.get("adsb_source") in ("hackrf", "adsbee") else ""
+        if detail and app.cfg.get("adsb_source") == "adsbee":
+            detail = _adsbee_words(detail)
         return state in (adsb.RUNNING, adsb.SYSTEM), detail or \
             (adsb.PI_WORDS if app.square else adsb.WORDS).get(state, "")
     if app.cfg.get("adsb_source") == "hackrf":
         return hackrf_ready(app)
+    if app.cfg.get("adsb_source") == "adsbee":
+        return adsbee_ready(app)
+    node_status = aircraft_node_status(app)
+    if node_status.get("sources"):
+        # A supported link may open the viewer to perform its first clock exchange.
+        return True, node_status["detail"]
+    if node_status.get("present"):
+        return False, node_status["detail"]
     use = getattr(app.hw, "sky_use", "")
     if use == adsb.SYSTEM:
         return True, ""
     if not getattr(app.hw, "sdr", []):
+        if getattr(app.hw, "adsbees", []):
+            return False, adsbee_selection_hint()
         return False, ui_message("No RTL-SDR stick is plugged in")
     if use == adsb.BUSY:
         return False, adsb.WORDS[adsb.BUSY]
@@ -600,3 +641,39 @@ def sky_ready(app):
     if "rtl_adsb" not in os.path.basename(getattr(app.hw, "decoder", "") or ""):
         return False, adsb.WORDS[adsb.NO_TOOLS]
     return True, ""
+
+
+def aircraft_nodes_ready(app):
+    """Only confirmed timing is ready; discovery itself opens no subscription."""
+    return bool(aircraft_node_status(app).get("ready"))
+
+
+def aircraft_node_status(app):
+    if app.cfg.get("adsb_source", "auto") != "auto":
+        return {}
+    reader = getattr(getattr(app, "nodes", None), "aircraft_status", None)
+    if not callable(reader):
+        return {}
+    from quartermaster.ui.screens.nodes import node_status
+    status = dict(reader())
+    status["detail"] = node_status(status.get("detail", ""))
+    return status
+
+
+def adsbee_ready(app):
+    """USB identity only. Selection does not open the receiver or touch GPS."""
+    try:
+        adsbee.select_device(getattr(app.hw, "adsbees", []), app.cfg.get("adsb_adsbee_serial", ""))
+    except (adsbee.Unavailable, ValueError) as exc:
+        return False, _adsbee_words(str(exc))
+    return True, ""
+
+
+def adsbee_selection_hint():
+    return ui_message("Settings > Aircraft source: ADSBee USB")
+
+
+def _adsbee_words(value):
+    # Delayed import: Stick's screen types import the Hardware screen too.
+    from quartermaster.ui.stick_screens import receiver_words
+    return receiver_words(value)

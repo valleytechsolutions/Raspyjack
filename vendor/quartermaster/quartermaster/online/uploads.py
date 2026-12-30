@@ -1119,17 +1119,20 @@ class Ledger:
             self._save()
             return not self.unsaved
 
-    def reopen(self, name=None):
-        """Let refused files be sent again: one file, or all of them."""
+    def reopen(self, name=None, *, service=None):
+        """Let refused files be sent again, optionally for just one destination."""
+        if service is not None and service not in SERVICES:
+            raise ValueError("Unknown upload service")
         with self.lock:
             changed = False
             for file_name, services in self.data.items():
-                if name in (None, file_name):
-                    for service in [s for s, e in services.items() if e.get("state") == REJECTED and
+                if name in (None, file_name) and (service is None or service in sites(file_name)):
+                    for destination in [s for s, e in services.items() if (service is None or s == service) and
+                                    e.get("state") == REJECTED and
                                     (not e.get("review") or name is not None)]:
-                        entry = services[service]
+                        entry = services[destination]
                         job = entry.get("job")
-                        if service == "wdgwars" and entry.get("review") and type(job) is int and job > 0 and \
+                        if destination == "wdgwars" and entry.get("review") and type(job) is int and job > 0 and \
                                 entry.get("job_result") not in SETTLED:
                             # Even an explicit retry must retain an already accepted server job.
                             entry.update(state=RETRY, job_review=True)
@@ -1140,13 +1143,13 @@ class Ledger:
                             # what remains, using the same validation as a
                             # loaded pending entry. Invalid progress is held
                             # for review rather than reset to its first part.
-                            pending = self._clean_entry(file_name, service, dict(entry, state=RETRY))
+                            pending = self._clean_entry(file_name, destination, dict(entry, state=RETRY))
                             if not pending.get("review") and pending.get("sent", 0) > 0 and \
                                     "job" not in pending and "source" not in pending:
                                 pending = self._unbound_partial(pending)
-                            services[service] = pending
+                            services[destination] = pending
                         else:
-                            del services[service]
+                            del services[destination]
                         changed = True
             if changed:
                 self._save()
@@ -1260,21 +1263,27 @@ class Uploader:
         if self._thread is not None:
             self._thread.join(timeout=3)
 
-    def kick(self, manual=False, name=None):
-        admitted = self._authorize_manual(name) if manual else ()
+    def kick(self, manual=False, name=None, *, service=None):
+        if service is not None and service not in SERVICES:
+            raise ValueError("Unknown upload service")
+        admitted = ()
+        if manual:
+            admitted = self._authorize_manual(name) if service is None else self._authorize_manual(name, service=service)
         with self._wake_lock:
             self._manual = self._manual or bool(admitted)
             self._manual_reset.update(admitted)
             self._wake.set()
         return len(admitted)
 
-    def _authorize_manual(self, name):
+    def _authorize_manual(self, name, service=None):
         # This snapshot is taken at the action, not the next background pass.
         # It contains no account secrets and cannot authorize a later new key.
         if not self.ledger.save():
             self.queue_error = "Upload queue could not be saved. Uploads are paused until storage recovers"
             return ()
         services = keys.ready(keys.load(self.accounts_path))
+        if service is not None:
+            services = [site for site in services if site == service]
         pairs = []
         for path in self.logs():
             if name is not None and path.name != name:
@@ -1290,9 +1299,14 @@ class Uploader:
         self.queue_error = "Upload queue could not be saved. Uploads are paused until storage recovers" if self.ledger.unsaved else ""
         return admitted
 
-    def send_again(self, name=None):
-        self.ledger.reopen(name)
-        return self.kick(manual=True, name=name)
+    def send_again(self, name=None, *, service=None):
+        if service is not None:
+            if service not in SERVICES:
+                raise ValueError("Unknown upload service")
+            if service not in keys.ready(keys.load(self.accounts_path)):
+                return 0
+        self.ledger.reopen(name, service=service)
+        return self.kick(manual=True, name=name, service=service)
 
     def unblock(self, service):
         self.blocked.pop(service, None)

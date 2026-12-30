@@ -55,6 +55,36 @@ RECEIVER_STATUSES = (
     ui_message('Install hackrf and dump1090-fa for HackRF aircraft reception'),
     ui_message('HackRF reception ended (exit %d)'),
     ui_message('HackRF reception ended (exit %d); decoder exit %d'),
+    ui_message('ADSBee requires a complete USB serial number'),
+    ui_message('Invalid ADSBee USB serial number'),
+    ui_message('ADSBee USB receiver is not connected'),
+    ui_message('Select one ADSBee USB receiver by its serial number'),
+    ui_message('ADSBee has no usable USB serial number'),
+    ui_message('ADSBee USB serial number is not unique'),
+    ui_message('ADSBee USB port is unavailable'),
+    ui_message('ADSBee CSBee protocol version is not supported'),
+    ui_message('ADSBee restarted; reconnecting its receiver'),
+    ui_message('ADSBee receiver session has already been used'),
+    ui_message('ADSBee USB identity is incomplete'),
+    ui_message('ADSBee USB receiver changed or disconnected'),
+    ui_message('ADSBee USB port is in use'),
+    ui_message('ADSBee did not confirm temporary output settings'),
+    ui_message('No permission to open the ADSBee USB port'),
+    ui_message('Install python3-serial for ADSBee USB reception'),
+    ui_message('ADSBee USB setup failed'),
+    ui_message('ADSBee USB command was interrupted'),
+    ui_message('ADSBee rejected its temporary output configuration'),
+    ui_message('ADSBee USB configuration timed out'),
+    ui_message('ADSBee output stopped; reconnecting its receiver'),
+    ui_message('ADSBee USB connection interrupted'),
+    ui_message('ADSBee reader is still stopping'),
+    ui_message('ADSBee USB port is still closing'),
+    ui_message('ADSBee closed; temporary output restoration was not confirmed'),
+    ui_message('ADSBee reception stopped. Trying again soon'),
+    ui_message('ADSBee is not available'),
+    ui_message('Could not start ADSBee reception'),
+    ui_message('Listening with ADSBee (USB)'),
+    ui_message('The ADSBee receiver is still stopping'),
 )
 
 
@@ -72,7 +102,8 @@ CHECK_STATUSES = (
     ui_message('The stick gave no samples. Unplug it, plug it in again and check once more.'),
     ui_message('The stick stopped answering while it was read. Unplug it, plug it in again and check once more.'),
     ui_message('The check ran on another stick, the one with serial %s. Unplug that one first.'),
-    ui_message('The rtl-sdr on this system is too old for a Blog V4. It tunes this stick wrong.'),
+    ui_message("Blog V4 driver not confirmed. Update the system's rtl-sdr tools."),
+    ui_message("Blog V4L driver not confirmed. Update the system's rtl-sdr tools."),
     ui_message('Samples were lost %d times in %s. Use another USB port or a shorter cable, without a hub.'),
     ui_message('Good. Samples were lost once, right at the start, which is common and harmless.'),
     ui_message('Stopped before the first reading.'),
@@ -226,7 +257,7 @@ class StickScreen(Details):
         else:
             result = check.parse(job.out, job.said)
             words = adsb.PI_WORDS if app.square else adsb.WORDS
-            found = check.verdict(result, job.ran(job.ended), v4=sticks.v4(known),
+            found = check.verdict(result, job.ran(job.ended), v4=sticks.v4(known), v4l=sticks.v4l(known),
                                   serial=known.serial if known is not None else None, words=words)
             found += (tuner_words(result),)
             clock = check.measured(result, False, words, serial=known.serial if known is not None else None)

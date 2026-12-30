@@ -35,6 +35,9 @@ def entries(app):
     if getattr(app, "cfg", {}).get("adsb_source") == "hackrf":
         return tuple((*entry[:3], ui_message("Aircraft with the selected HackRF (experimental)"))
                      if entry[0] == "aircraft" else entry for entry in found)
+    if getattr(app, "cfg", {}).get("adsb_source") == "adsbee":
+        return tuple((*entry[:3], ui_message("Decoded aircraft with the selected ADSBee USB receiver"))
+                     if entry[0] == "aircraft" else entry for entry in found)
     return found
 
 
@@ -53,21 +56,23 @@ def stick(app):
     if count is not None:
         return ui_message("%d heard") % count, GREEN
     if app.sky is not None:
-        if app.cfg.get("adsb_source") == "hackrf" and app.sky.status()["state"] != adsb.RUNNING:
+        if app.cfg.get("adsb_source") in ("hackrf", "adsbee") and app.sky.status()["state"] != adsb.RUNNING:
             return ui_message("Unavailable"), AMBER
         return ui_message("Listening"), GREEN
-    plugged = bool(getattr(app.hw, "hackrfs" if app.cfg.get("adsb_source") == "hackrf" else "sdr", []))
+    selected_adsbee = app.cfg.get("adsb_source") == "adsbee"
+    plugged = bool(getattr(app.hw, "adsbees" if selected_adsbee else "hackrfs" if app.cfg.get("adsb_source") == "hackrf" else "sdr", []))
+    missing = ui_message("No receiver") if selected_adsbee else ui_message("No stick")
     if app.wardriving:
         live = app.drive.aircraft
         if live is None:
-            return (ui_message("Off in this wardrive"), MUTED) if plugged else (ui_message("No stick"), MUTED)
+            return (ui_message("Off in this wardrive"), MUTED) if plugged else (missing, MUTED)
         state = live.status()["state"]
         if state == adsb.NO_DONGLE:
-            return ui_message("No stick"), MUTED
+            return missing, MUTED
         return (ui_message("Restarting"), AMBER) if state == adsb.FAILED else (ui_message("Unavailable"), AMBER)
     if sky_ready(app)[0]:
         return ui_message("Ready"), GOLD
-    return (ui_message("Unavailable"), AMBER) if plugged else (ui_message("No stick"), MUTED)
+    return (ui_message("Unavailable"), AMBER) if plugged else (missing, MUTED)
 
 
 def value(app, key):
@@ -87,6 +92,8 @@ def tile(app):
     if count is not None:
         return ui_message("%d aircraft") % count, GREEN
     text, color = stick(app)
+    if getattr(app, "cfg", {}).get("adsb_source") == "adsbee":
+        return text, color
     return {"Ready": (ui_message("SDR ready"), MUTED), "No stick": (ui_message("No SDR"), MUTED), "Off in this wardrive": (ui_message("SDR off"), MUTED),
             "Restarting": (ui_message("SDR restarting"), AMBER), "Unavailable": (ui_message("SDR unavailable"), AMBER)}.get(text, (text, color))
 

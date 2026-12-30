@@ -20,6 +20,8 @@ LORA_STATUSES = (
     ui_message('Parts are missing. Reinstall Quartermaster.'),
     ui_message('No permission yet. Restart once.'),
     ui_message('In use by another app'),
+    ui_message('Header USB is active'),
+    ui_message('Header USB route unavailable'),
     ui_message('Off in Settings'),
     ui_message('Starting'),
     ui_message('Listening'),

@@ -108,6 +108,8 @@ GPS. Software tests do not establish RF reception, power stability or wardrive t
 responsiveness and network collection before relying on it. Switch **Aircraft source** back to **Default** to
 return to the existing receiver path. Optional tools do not become mandatory dependencies for regular users.
 
+A short CardputerZero check with HackRF Pro, one ALFA Wi-Fi adapter and an LC29H GPS received aircraft and saved a complete aircraft file alongside Wi-Fi/Bluetooth observations, with no GPS losses reported. The host used compatible HackRF tools and the FlightAware decoder. This confirms that particular USB receive/save path; receiver reconnects, sustained load, other hosts and RF sensitivity remain separate checks. The source stays experimental.
+
 For a host acceptance check, first confirm that **Radio > Aircraft** shows aircraft with the selected HackRF.
 Then start a wardrive with a valid GPS fix, reopen the viewer, and confirm that aircraft also enter the wardrive
 count. Close the viewer and check that counting continues. **Stop + save** should leave an aircraft log under
@@ -177,6 +179,13 @@ One stick has one reader. During a wardrive that listens for aircraft, the viewe
 5. Press **R** to record what you hear, and **R** again to save it. **L** lists the recordings, and **D** there deletes one. The one still being recorded is marked and stays until you stop it.
 6. Press **OK** to stop and to start again. **O** lists every command, with **Mode** (AM, FM or FM radio), **Step**, **Gain** and **Volume** among them. **M**, **S**, **G** and **V** are the same commands as keys.
 
+Press **U** or choose **More > Mute** to silence Listen's speaker in any mode, including FM radio. Choose **Unmute**
+or press **U** again to resume at the selected volume. **Speaker muted** confirms the control. Tuning and recording
+continue, and alert sounds and the system volume are unchanged. Mute lasts until you leave Listen; it is not saved
+in Settings. On a Pi, use **K3 > More > Mute**. A small amount of sound already buffered by the player may finish
+before it becomes silent. This is manual speaker mute, not FM signal squelch, and it does not correct static or an
+incompatible receiver driver.
+
 ![Listen in Radio: marine channel 16 playing, with the level and the squelch](../screens/listen.png)
 
 The bar means something different in each mode, because the stick's sound is all there is to measure. On AM it is how strong the carrier is. On FM it is how clear the signal is: an empty channel is all hiss and reads near zero. On FM radio it is only how loud the programme is. None of them is a calibrated strength.
@@ -184,6 +193,51 @@ The bar means something different in each mode, because the stick's sound is all
 A recording is a WAV file in `~/quartermaster/listen`, named after the time, the frequency and the mode. It holds only what came through the squelch, with a short silence where the squelch was closed. A recording ends by itself after 30 minutes or 64 MB, when the storage is almost full, and when you tune away. Recordings are never uploaded.
 
 Listen opens the stick, so it follows the same rule as the check below: it only plays while nothing else has the stick, and never during a wardrive, Recon or a fox hunt. Leave the screen and it stops. If you start a wardrive while it plays, the radio is stopped first and the wardrive starts by itself. Alert tones belong to a wardrive and to Recon, and Listen is stopped while those run, so it never plays over one.
+
+If FM radio gives only static, first choose **Presets > FM radio** and tune the exact station frequency. This uses
+wide FM; the ordinary **FM** mode is narrow FM for two-way radios. Keep the same receiver and antenna when
+comparing with another computer. Check **Radio > Stick** before changing gain or clock correction.
+
+For an RTL-SDR Blog V4 or V4L (Lite) identified by USB or by the selected device's startup listing, Listen checks
+that its running driver announces support for that exact model before playing or recording. If it cannot
+confirm support within the startup timeout, it stops with **Blog V4 driver
+not confirmed. Check Radio > Stick.** or the corresponding **Blog V4L** message. This is a compatibility check,
+not proof that the receiver is defective or that every driver without the announcement is incompatible.
+V4 support alone does not establish V4L support. A custom driver that uses a different announcement needs
+verification against its own source and receiver before it can be recognized here.
+
+| Stick result | Next step |
+| --- | --- |
+| V4 or V4L driver not confirmed | Check that this OS supplies support for that exact model. V4L is a different model from V4. |
+| Check passes, but FM radio is static | Select the FM radio preset, confirm the station frequency and use the same antenna and position as the working receiver. Record the mode, gain and clock correction shown; avoid changing several at once. |
+| Another stick was checked | Select or isolate the intended receiver while no recording is running, then repeat the check. |
+| In use, missing, or samples lost | Follow that specific message first; a driver-model check does not establish USB health or radio reception. |
+
+Updating Quartermaster does not necessarily update the system's receiver library. The manufacturer documents
+the [V4 driver requirement](https://www.rtl-sdr.com/V4/) and the separate
+[V4L requirement and Debian package method](https://www.rtl-sdr.com/V4l/). For a packaged CardputerZero or DIY
+image, use a compatible package set supplied or reviewed for that image. Updating the matching library and
+tools through packages preserves dependency tracking; do not mix an unmanaged library with unrelated tools
+or apply a blanket purge while diagnosing a working wardriving setup. Quartermaster does not install or
+replace drivers from Listen.
+
+Before requesting a driver update, retain the exact receiver model, Quartermaster and image versions,
+the Stick check result and the listening frequency/mode. These read-only Linux commands collect package
+and executable information without opening the receiver:
+
+```sh
+cat /etc/os-release
+uname -r
+command -v rtl_fm rtl_test rtl_adsb
+dpkg-query -W rtl-sdr librtlsdr0 librtlsdr-dev
+```
+
+An absent `librtlsdr-dev` package is not itself a playback fault. Custom installs may also be absent from
+the package list. If `rtl_fm` and `rtl_test` come from different installation locations, or Stick confirms
+support but Listen does not, have the image maintainer check which library each executable loads. The
+actual Listen process is checked separately, so a successful `rtl_test` cannot mask a different `rtl_fm`
+driver. After an intentional driver update, repeat Stick and FM reception checks and verify ADS-B before
+the next drive. Successful sample transport alone is not proof of reception.
 
 Aircraft speak AM in channels 25 kHz apart, and in Europe 8.33 kHz apart, where Listen shows the channel's name beside the frequency. A stick whose clock is far off can miss such a narrow channel, so measure the clock once in **Radio > Stick** and keep the correction: Listen uses it. The marine preset tunes the ship side of each channel. On channels where the coast station answers on a second frequency, you hear only the ships.
 
@@ -209,7 +263,7 @@ With the **M5Stack Cap LoRa-1262** fitted, Quartermaster also logs the Meshtasti
 
 1. Nothing to install.
 2. Restart the Cardputer once after the first install.
-3. Fit the cap. Quartermaster checks that the radio on the cap answers when it opens, and on **Auto** it keeps looking while the cap is not found: a cap fitted while Quartermaster runs is found within about 10 seconds, during a wardrive too, and says "LoRa cap found". The wardrive then listens on it, whichever GPS gives the position, such as a USB GPS.
+3. Fit the cap using the [top-connector hardware-change procedure](top-connector.md#changing-the-hardware). The header must be in GPIO-accessory mode. Quartermaster checks that the radio on the cap answers when it opens, and on **Auto** it keeps looking while the cap is not found, about every 10 seconds during a wardrive too. When found, it says "LoRa cap found". The wardrive then listens on it, whichever GPS gives the position, such as a USB GPS. Detection does not take over a header selected for USB.
 4. **Settings > LoRa mesh** is on **Auto**, so every wardrive listens when the cap was found. **On** always listens and says when the cap is missing. **Off** never listens.
 5. Set **Settings > Country**. Quartermaster asks the first time you start a wardrive with the cap.
 
@@ -252,6 +306,8 @@ What the Hardware screen says about the cap:
 | Not found. Plug it in, then switch on. | No cap answered. On **Auto**, Quartermaster looks again every 10 seconds. |
 | No permission yet. Restart once. | Restart once after installing. |
 | In use by another app | Close the other app. |
+| Header USB is active | This session uses header USB, or the hardware switch reports USB enabled. The header LoRa probe leaves that route alone. Stop and save before changing accessories or the connector route. |
+| Header USB route unavailable | The USB/GPIO switch cannot be read or its state is not recognized. The header LoRa probe stays inactive; check Top connector status before proceeding. |
 | Parts are missing. Reinstall Quartermaster. | Reinstall with `apt`. |
 | No LoRa band for this country | The cap cannot listen in your country. |
 | It stopped. Trying again soon. | It restarts by itself. |

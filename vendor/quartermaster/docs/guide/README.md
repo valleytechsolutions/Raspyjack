@@ -1,6 +1,8 @@
 # Quartermaster user guide
 
-This guide covers Quartermaster 1.5.15 on the M5Stack CardputerZero and the shared application features. The update improves automatic Bluetooth discovery recovery, scan-failure reporting, custom-alert handling and channel coverage status. CardputerZero also gains a clearly identified Scout Companion firmware choice and actionable connection messages. [Controlled channel assignments](channel-priority.md) retain capability and selected-band limits while internal Wi-Fi continues scanning independently. Saved settings, Monitor selection, GPS and recording rules are preserved. See the [changelog](../../CHANGELOG.md) for validation and hardware limits.
+This guide covers Quartermaster 1.5.16 on the M5Stack CardputerZero and the shared application features. The update adds bounded recording and alert memory, USB startup diagnostics, experimental [ADSBee USB reception](adsbee.md), an [upload destination picker](uploads.md), preventive header-USB protection during LoRa probing and [LG290P USB GPS guidance](lg290p.md). It retains automatic Bluetooth recovery, custom-alert handling and Scout Companion connection controls. [Controlled channel assignments](channel-priority.md) retain capability and selected-band limits while internal Wi-Fi continues scanning independently. Saved settings, Monitor selection, GPS and recording rules are preserved. See the [changelog](../../CHANGELOG.md) for validation and hardware limits.
+
+The visible [Top connector](top-connector.md) page separates connector routing from Scout connection checks. [Performance guidance](performance.md) explains memory bounds, storage-pressure reporting and grouped-alert overflow. Experimental receivers and DIY images retain their separate physical acceptance requirements.
 
 Saved preferences, including Monitor On/Off, are preserved; Auto and Monitor Off remain the defaults for a new installation. Long-drive hardware acceptance is still required. Interface translations and the native HackRF receiver retain their separate acceptance limits. The [HackRF host-tools guide](hackrf-host-tools.md) covers One and Pro setup. The [Scout GPIO guide](../Scout-GPIO-Flow.md) covers the existing FLOW2 path. The separate [Pingequa Companion path](../Scout-Companion.md) includes Python SYNC-2W v4 support and source for an explicitly built, verified native worker; migration remains experimental and explicit.
 
@@ -27,6 +29,9 @@ A few words used everywhere in this guide:
 
 ## Everything else
 
+- [LG290P USB GPS](lg290p.md): receiver recognition, serial speed and ordinary GNSS versus RTK fixes.
+
+- [Top connector](top-connector.md): USB board, GPIO accessories, Scout GPIO and C5 Serial on CardputerZero.
 - [Settings](settings.md): every setting, what it does and its default, and the four themes.
 - [Languages](languages.md): separate packs, regional Chinese variants, text rendering, English fallback and translation review.
 - [Wi-Fi adapters](wifi-adapters.md): which ones work, 6 GHz, "driver CD" adapters and firmware.
@@ -68,8 +73,8 @@ Both versions are Quartermaster, made from the same code. They run on different 
 | Device | The M5Stack CardputerZero, with its 320×170 screen and its keyboard | A Raspberry Pi Zero W or WH, Zero 2 W or WH, 3B, 3B+ or 4B, with a Waveshare 1.44inch LCD HAT (128×128) or a Waveshare 1.3inch LCD HAT (240×240) |
 | Controls | The keys of the Cardputer | The joystick and the buttons **K1**, **K2** and **K3** on the HAT, or a USB keyboard |
 | How to install | From the CardputerZero AppStore (share code **WARD**), or with the one command in [Install and update](install.md) | With a ready SD card image for your HAT, or with the Pi package. See [Install and update](install.md#on-a-diy-raspberry-pi). |
-| Package | `quartermaster`, downloaded as `quartermaster.deb` | `quartermaster-pi`, downloaded as `quartermaster-pi_1.5.15_all.deb` |
-| Releases on GitHub | Stable tags start with `v`. The newest stable build has GitHub's **Latest** badge. Previews are marked **Pre-release**. | Their tags start with `pi-v`, such as [pi-v1.5.15](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.15), and their names end in "for Raspberry Pi". They never have the **Latest** badge. |
+| Package | `quartermaster`, downloaded as `quartermaster.deb` | `quartermaster-pi`, downloaded as `quartermaster-pi_1.5.16_all.deb` |
+| Releases on GitHub | Stable tags start with `v`. The newest stable build has GitHub's **Latest** badge. Previews are marked **Pre-release**. | Their tags start with `pi-v`, such as [pi-v1.5.16](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.16), and their names end in "for Raspberry Pi". They never have the **Latest** badge. |
 | Cap LoRa-1262 (Meshtastic, MeshCore and LoRaWAN) and a Grove GPS | Yes | No |
 | The **About** screen says | "for the CardputerZero" | "Raspberry Pi DIY" |
 

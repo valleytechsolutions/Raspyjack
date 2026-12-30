@@ -185,7 +185,7 @@ Installing the host does not flash a board, and a generic node image is not a Sc
 the existing wireless transport remain unchanged. Physical acceptance of the new coordinated cluster
 path is separate from protocol and software tests.
 
-Candidate outputs are separately versioned: generic native nodes use `1.3.3-rc2`, Scout native USB uses
+Candidate outputs are separately versioned: generic native nodes use `1.3.3-rc3`, Scout native USB uses
 `1.3.3-scout.2`, and Scout GPIO uses `1.3.3-scout-gpio-exp.1`. Existing bundled flasher images and the
 published GPIO equivalence reference remain unchanged. Building a candidate neither replaces those
 assets nor establishes successful physical flashing, radio reception or cluster reliability.
@@ -255,7 +255,7 @@ opaque priority control; it does not rewrite its fields as observation ages or a
 
 This optional capability adds source-clock evidence without changing ordinary `W`/`B` framing,
 pairing, radio protection or `coord1` assignment receipts. It is present in the separate native
-1.3.3-rc2 and Scout USB 1.3.3-scout.2 candidates. The existing FLOW2 GPIO observation protocol and
+1.3.3-rc3 and Scout USB 1.3.3-scout.2 candidates. The existing FLOW2 GPIO observation protocol and
 bundled firmware do not acquire this extension. Companion hub firmware forwards these records
 unchanged; legacy leaves still communicate, but cannot acquire source-clock evidence through it.
 

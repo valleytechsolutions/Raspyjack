@@ -247,6 +247,66 @@ the isolated message is not enough to replace the generic startup status. The po
 is reserved for an explicit undervoltage or overcurrent report. A new rfkill block also appears while an earlier scan is finishing, so an old sweep count
 does not hide the blocked state. These checks do not change scan timing, radio ownership or Power guard.
 
+### MT7921AU fails before a Wi-Fi interface appears
+
+If the USB adapter is listed in Hardware but has no `wlan` interface, a faster scan setting cannot repair
+that initialization failure. First save the drive and export **Settings > Diagnostics** before unplugging
+the affected adapter. The report includes a bounded `usb_startup` section for these missing-interface
+devices. It contains the USB product ID, startup reason, driver-binding flags and any confirmed
+current-attachment reset-before-initialization-failure sequence. It uses the existing cached Hardware
+check; exporting does not run another receiver probe or change a radio setting. It omits device labels,
+USB serial numbers, interface paths and raw kernel text.
+
+The flags describe observed events, not the root cause. `usb_bluetooth_bound` means a Bluetooth driver is
+bound to another function of this same USB device; it does not prove that Bluetooth caused the failure.
+The reset/failure flags require the matching USB port and device number after the current attachment.
+A missing attachment marker or unreadable log leaves that evidence unconfirmed. Unplugging changes the
+attachment and clears its cached diagnosis, which is why the report should be saved first.
+
+For a recurring failure, the next steps are:
+
+1. Record the OS image/version and running kernel, plus the saved Diagnostics report. A Quartermaster
+   app update does not replace the operating system's Wi-Fi or Bluetooth drivers.
+2. With the recording saved, capture the current boot's kernel log and USB driver topology. These
+   read-only commands are useful on Debian-based images:
+
+   ```sh
+   uname -r
+   cat /etc/os-release
+   lsusb -t
+   modinfo -F filename mt7921u
+   modinfo -F filename btusb
+   modinfo -F firmware btmtk
+   dpkg-query -W firmware-mediatek bluez
+   journalctl -k -b --no-pager -n 500
+   ```
+
+   Missing packages or modules are useful evidence; do not substitute an unrelated module to suppress
+   the error. Review raw output for addresses, device serials and other private information before sharing.
+3. Use the OS image maintainer's supported kernel and MediaTek firmware update procedure, keeping a
+   backup and the earlier working image available. On Raspberry Pi OS, follow its
+   [software-update instructions](https://www.raspberrypi.com/documentation/computers/os.html#update-software).
+   A custom CardputerZero or Kali image may require its maintainer's own packages. Retest the same
+   adapter and connection after the required reboot; a newer version alone is not proof of a fix.
+4. If initialization still fails, compare a cold attachment and a warm reboot with Quartermaster closed.
+   A recurring failure while the app is closed belongs in an image/kernel report with those logs. Once
+   Linux creates the Wi-Fi interface again, reopen Quartermaster and verify fresh scan returns and
+   channel assignments. Check GPS and Bluetooth reception as part of that acceptance.
+
+The MediaTek Bluetooth recovery code can reset the whole USB device. This makes the reporter's
+Bluetooth-timeout/USB-reset sequence plausible, but the same-device mapping and timing still need
+confirmation on the failing unit. See the [MediaTek reset rationale](https://lists.infradead.org/pipermail/linux-mediatek/2021-August/027836.html)
+and [Linux 6.18's `btusb_mtk_reset` implementation](https://github.com/torvalds/linux/blob/v6.18/drivers/bluetooth/btusb.c#L2632-L2657).
+
+Disabling `btusb` globally removes other USB Bluetooth receivers as well. Selecting internal Bluetooth
+in Quartermaster only chooses the scanning receiver; it does not prevent the kernel from initializing
+a USB Bluetooth function. Per-interface USB authorization exists in Linux, but a rule applied after
+driver probing may be too late to prevent this initialization sequence. A temporary, device-specific
+Bluetooth isolation trial should therefore be supervised by the image maintainer, with the exact
+interface identified, recordings stopped, and a restore procedure. It is not an automatic Quartermaster
+repair. The [kernel's interface-authorization documentation](https://docs.kernel.org/usb/authorization.html#interface-authorization)
+describes the mechanism and the need to reprobe interfaces when restoring them.
+
 ## Firmware
 
 Most adapters need a small file called firmware to start. The install brings the firmware packages for MediaTek Wi-Fi 6 chips, Realtek and Atheros (firmware-mediatek, firmware-realtek, firmware-atheros).
@@ -284,6 +344,17 @@ Normal wardriving needs no monitor mode. Every adapter marked Yes above scans no
 ## How many adapters?
 
 See [Power and USB hubs](power.md#how-many-adapters).
+
+## Recovery reset checks
+
+A recovery reset is eligible only for a supported adapter that previously worked and is now missing
+its network interface. Before resetting it, Quartermaster checks the current USB attachment, confirms
+that the interface has not returned, and verifies the opened USB device. A changed or unverifiable
+attachment is refused. The existing retry spacing and reset limits still apply.
+
+These checks protect a reconnect that overlaps a pending reset. They do not change channel allocation,
+ordinary scan recovery or the selected Monitor mode, and they cannot prevent every power, cable,
+controller or driver failure. A diagnostic capture is still needed to attribute a spontaneous removal.
 
 ## On a DIY Raspberry Pi
 

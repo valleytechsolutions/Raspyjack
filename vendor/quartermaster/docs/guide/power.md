@@ -47,9 +47,9 @@ The CardputerZero's own USB hub has a fourth port. The Valleytech **USB-EXPANSIO
 
 The pins are GPIO pins until they are switched to USB, so a board on them shows nothing at first. To use one:
 
-1. Shut the CardputerZero down and remove external power before fitting the board. Align its **5V**, **GND**, **D-** and **D+** with the matching contacts, then start the device. M5Stack does not support hot-swapping top-port caps.
-2. Set **Settings > GPS > Top port USB** to **On**. Quartermaster switches the pins to USB and turns on the 5 V of the top port. The switch goes back to GPIO when the CardputerZero restarts, so Quartermaster switches it again each time it starts.
-3. Plug a device into the board's socket. It shows up like a device on any other USB port: a Wi-Fi adapter scans, a node joins **My nodes**, and the Hardware screen (**H**) lists it. A USB hub in the socket works too, for more than one device.
+1. In the candidate, select **Settings > Top connector > USB board** before the hardware change. Save the choice, quit, shut down and remove external power before fitting the board. Align its **5V**, **GND**, **D-** and **D+** with the matching contacts. M5Stack does not support hot-swapping top-port caps.
+2. Start the device and reopen Quartermaster. The saved choice applies on this later boot; restarting only the app does not apply a pending change. Check the observed USB status under **Top connector**. Earlier releases use **Settings > GPS > Top port USB** instead.
+3. Plug a device into the board's socket. It follows the ordinary USB-device path: a supported Wi-Fi adapter scans, a node can join **My nodes**, and Hardware lists it. Follow the [Top connector guide](top-connector.md) for Scout and C5 Serial restrictions.
 
 What works there:
 
@@ -59,11 +59,11 @@ What works there:
 What to know:
 
 - The port shares the CardputerZero's USB bandwidth and power budget. The 10 µF capacitor provides local decoupling, not additional sustained current. Use a powered hub for demanding combinations, as above.
-- While **Top port USB** is **On**, the 5 V of the top port stays on. Without it, Quartermaster switches that 5 V off and on again while GPS **Auto** looks for a Cap or Grove GPS, and a USB board on the top port would lose its device each time.
-- **A Cap LoRa-1262 comes first.** The cap uses the same two pins, so only one of the two can be on the top port. You can leave **Top port USB** **On** when exchanging those boards with power off: at each start Quartermaster first looks for the cap, and makes the pins a USB port only when no cap answers. With a cap fitted the pins stay GPIO. Turning the setting **On** with a cap fitted says "A LoRa cap is fitted. It uses these pins."
-- **CardConverter V2 needs GPIO mode too.** Its presence is not detected by the LoRa-cap check. Keep **Top port USB Off** for it; converter support is still in [design review](cardconverter-v2.md).
+- While the header USB route is **On**, the 5 V of the top port stays on. Without it, Quartermaster switches that 5 V off and on again while GPS **Auto** looks for a Cap or Grove GPS, and a USB board on the top port would lose its device each time.
+- **A Cap LoRa-1262 comes first.** It uses the same contacts. Select **GPIO accessories** and follow the power-off changeover before fitting it. The existing cap check also prevents USB routing when a cap is detected.
+- **CardConverter V2 needs GPIO mode too.** Use its separate [Top board profile](cardconverter-v2.md), with the documented hardware preparation. Its presence is not detected by the LoRa-cap check.
 - To check from a terminal, run `lsusb -t`: the board's device is on **Port 004** of the hub, with **480M** at the end of its line for a fast device.
-- **Top port USB** is only on the CardputerZero. A DIY Pi has USB sockets of its own.
+- **Top connector** is only on the CardputerZero. A DIY Pi has USB sockets of its own.
 
 ## Signs that power runs short (brownout)
 
@@ -103,6 +103,17 @@ Power guard never changes the country, never fakes power limits and never adds a
 A practical limit is **about 4 to 6 Wi-Fi adapters**. All USB devices share one USB 2.0 connection, and the Cardputer has a small processor that must read everything they hear. More adapters than that rarely find more networks.
 
 To scale further, add [nodes](nodes.md). Each node scans its own share of the channels. Wireless nodes run on their own battery, so they take no power from the Cardputer at all.
+
+## Header power when route status is unavailable
+
+On CardputerZero, a USB board on the top connector depends on its 5 V rail. If Quartermaster enabled
+that rail, cleanup now leaves it on when USB/GPIO route status is unavailable instead of assuming it is
+safe to remove power. A confirmed GPIO route permits the normal restoration after the last session
+owner releases it. Other rails and power enabled outside that session keep their existing behavior.
+
+This is a conservative cleanup safeguard. It may leave top power on until the route can be checked or
+the device is powered down; it is not evidence that a power interruption caused a particular USB drop.
+The DIY Pi's separate power and HAT configuration are unchanged.
 
 ## On a DIY Raspberry Pi
 

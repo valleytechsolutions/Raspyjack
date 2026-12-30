@@ -29,7 +29,7 @@ import subprocess
 import threading
 import time
 
-from quartermaster.aircraft import adsb, hackrf, mode_s
+from quartermaster.aircraft import adsb, adsbee, hackrf, mode_s
 from quartermaster.logbook import wigle
 from quartermaster.logbook.gnss import gps_epoch
 from quartermaster.system import faults, hardware
@@ -444,13 +444,23 @@ class Viewer:
     def __init__(self, root, gps, drive=None, launcher=subprocess.Popen, which=shutil.which,
                  dongles=hardware.rtl_sdr_dongles, feeds=adsb.SYSTEM_FEEDS, out=None, cpus=os.cpu_count, kill=None,
                   tools=shutil.which, clock=time.time, mono=None, epoch=None, threads=True, diy=False,
-                  source="auto", serial="", hackrfs=None):
+                  source="auto", serial="", hackrfs=None, adsbee_serial="", adsbees=None, adsbee_factory=None,
+                  node_feed_factory=None):
         self.folder, self.gps = folder(root), gps
         self.words = PI_WORDS if diy else WORDS
         self.drive = drive or (lambda: None)
         self.source, self.serial = source, serial
         self.hackrfs = hackrfs or hackrf.devices
         self._hackrf_serial, self._source_detail, self._unplugged = "", "", False
+        self.adsbee_serial = adsbee_serial
+        self.adsbees = adsbees or adsbee.devices
+        self.adsbee_factory = adsbee_factory or adsbee.Receiver
+        self._adsbee = None
+        self._adsbee_serial = ""
+        self._shared_decoded = None
+        self.node_feed_factory = node_feed_factory if source == "auto" else None
+        self._node_feed = self._shared_nodes = None
+        self._node_feed_at = 0.0
         self.launcher, self.which, self.dongles, self.feeds = launcher, which, dongles, feeds
         self.out, self.cpus, self.kill, self.tools, self.clock = out, cpus, kill, tools, clock
         self.mono = mono or (lambda: time.monotonic())
@@ -494,6 +504,21 @@ class Viewer:
         thread, self._thread = self._thread, None
         if thread is not None and thread.ident is not None:
             thread.join(STEP_SECONDS + adsb.STOP_WAIT + 5)
+        if self._shared_decoded is not None:
+            try:
+                with self._lock:
+                    self._read_feed(force=True)
+            except Exception:
+                faults.note("Aircraft viewer")
+        try:
+            with self._lock:
+                self._read_node_feed(force=True)
+        except Exception:
+            faults.note("Aircraft viewer")
+        with self._cleanup:
+            provider, self._node_feed, self._shared_nodes = self._node_feed, None, None
+        if provider is not None:
+            provider.close()
         self._detach()
         self._end()
         try:
@@ -503,18 +528,59 @@ class Viewer:
         return self.capture_finish()
 
     def step(self):
+        if self._stop.is_set():
+            return
         if not self._recovered:
             self._recovered = True
             with self._lock:
                 capture = self.capture
                 recover(self.folder, (capture.track, capture.frames) if capture is not None else ())
         self._connect()
+        self._connect_nodes()
+        if self._stop.is_set():
+            return
         self._drain()
         self._guard()
 
     def take(self, lines, now):
         """Frames as rtl_adsb printed them, heard at `now`. Called from the thread that reads the pipe."""
         self._inbox.append((now, lines))
+
+    def _connect_nodes(self):
+        if self.node_feed_factory is None or self._stop.is_set():
+            return
+        drive = self.drive()
+        with self._cleanup:
+            if self._stop.is_set():
+                return
+            if drive is not None:
+                provider, self._node_feed = self._node_feed, None
+                receiver = getattr(drive, "aircraft", None)
+                self._shared_nodes = getattr(receiver, "node_decoded_feed", None)
+            else:
+                self._shared_nodes = None
+                connect = self._node_feed is None
+        if drive is not None:
+            if provider is not None:
+                provider.close()
+        elif connect:
+            provider = self.node_feed_factory()
+            with self._cleanup:
+                if not self._stop.is_set() and self._node_feed is None:
+                    self._node_feed, provider = provider, None
+            if provider is not None:
+                provider.close()
+
+    def _read_node_feed(self, force=False):
+        now = self.mono()
+        if not force and now - self._node_feed_at < FEED_SECONDS:
+            return
+        self._node_feed_at = now
+        data = self._shared_nodes() if self._shared_nodes is not None else \
+            self._node_feed.snapshot(now) if self._node_feed is not None else None
+        if data is None or not isinstance(data.get("aircraft"), list):
+            return
+        self._consume_feed(data, now - max(0.0, now - data["now"]))
 
     def here(self, fix=None):
         fix = self.gps.snapshot() if fix is None else fix
@@ -525,6 +591,7 @@ class Viewer:
         return lat, lon
 
     def _detach(self):
+        self._shared_decoded = None
         receiver, self._tapped = self._tapped, None
         if receiver is not None and receiver.tap == self.take:
             receiver.tap = None
@@ -535,7 +602,7 @@ class Viewer:
             return
         drive = self.drive()
         if drive is not None:
-            if self.proc is not None:
+            if self.proc is not None or self._adsbee is not None:
                 self._end()
                 if self._ending:
                     return
@@ -547,16 +614,26 @@ class Viewer:
                 self.state = STARTING if getattr(drive, "_sky_waiting", False) else NO_DRIVE
                 self._source_detail = ""
                 return
+            if getattr(receiver, "source", "auto") == "adsbee":
+                self._detach()
+                self._shared_decoded = receiver.decoded_feed
+                self.feed = None
+                self.state = receiver.state
+                self._source_detail = receiver.status()["detail"] if self.state != adsb.RUNNING else ""
+                return
             if self._tapped is not receiver:
                 self._detach()
                 receiver.tap, self._tapped = self.take, receiver
             self.feed = receiver.feed if receiver.decoder is None else None
-            self.state = receiver.state
+            self.state = receiver.status()["state"]
             self._source_detail = receiver.status()["detail"] if getattr(receiver, "source", "auto") == "hackrf" \
                 and self.state != adsb.RUNNING else ""
             return
         self._detach()
         self.shared = False
+        if self.source == "adsbee":
+            self._connect_adsbee()
+            return
         if self.source == "hackrf":
             self._connect_hackrf()
             return
@@ -644,6 +721,47 @@ class Viewer:
             return
         self._hackrf_serial, self._source_detail = device["serial"], "Listening with HackRF (experimental)"
 
+    def _connect_adsbee(self):
+        receiver = self._adsbee
+        if receiver is not None:
+            if receiver.poll() is not None:
+                detail = receiver.error or "ADSBee reception stopped. Trying again soon"
+                self._end()
+                self.state, self._source_detail = adsb.FAILED, detail
+                self._failed_at = self.mono()
+            return
+        self.feed = None
+        try:
+            device = adsbee.select_device(self.adsbees(), self._adsbee_serial or self.adsbee_serial)
+        except (adsbee.Unavailable, OSError, ValueError) as exc:
+            self.state = adsb.BUSY if isinstance(exc, adsbee.Busy) else adsb.NO_DONGLE
+            self._source_detail = str(exc) if isinstance(exc, adsbee.Unavailable) else "ADSBee is not available"
+            self._unplugged = True
+            return
+        if self._failed_at is not None and not self._unplugged and self.mono() - self._failed_at < RETRY_SECONDS:
+            return
+        self._unplugged = False
+        with self._cleanup:
+            if self._stop.is_set() or self._adsbee is not None:
+                return
+            try:
+                receiver = self.adsbee_factory(device, clock=self.mono)
+                self._adsbee = receiver
+                receiver.start()
+                if self._stop.is_set():
+                    self._end()
+                    return
+            except (adsbee.Unavailable, OSError, RuntimeError) as exc:
+                self._end()
+                self.state = adsb.BUSY if isinstance(exc, adsbee.Busy) else adsb.DENIED if isinstance(exc, PermissionError) else adsb.FAILED
+                self._source_detail = ("No permission to open the ADSBee USB port" if isinstance(exc, PermissionError)
+                                       else str(exc) if isinstance(exc, adsbee.Unavailable)
+                                       else "Could not start ADSBee reception")
+                self._failed_at = self.mono()
+                return
+            self._adsbee_serial = device["serial"]
+            self.state, self._source_detail = adsb.RUNNING, "Listening with ADSBee (USB)"
+
     def _start_reader(self, proc, name):
         with self._cleanup:
             self.proc = proc
@@ -670,6 +788,23 @@ class Viewer:
     def _end(self):
         with self._cleanup:
             self._ending = True
+            if self._adsbee is not None:
+                try:
+                    with self._lock:
+                        self._read_feed(force=True)
+                except Exception:
+                    faults.note("Aircraft viewer")
+                if not self._adsbee.close():
+                    self.state, self._source_detail = adsb.FAILED, "The ADSBee receiver is still stopping"
+                    return
+                try:
+                    with self._lock:
+                        self._read_feed(force=True)
+                except Exception:
+                    faults.note("Aircraft viewer")
+                if self._adsbee.error:
+                    self._source_detail = self._adsbee.error
+                self._adsbee = None
             if not adsb.end_reader(self.proc, self._listener, self.kill):
                 self.state = adsb.FAILED
                 self._source_detail = "The aircraft receiver is still stopping"
@@ -704,8 +839,9 @@ class Viewer:
                         decoder.frame(found[1], now)
                 if since is not None:
                     self._decoded(since)
-                elif self.feed is not None:
+                elif self.feed is not None or self._adsbee is not None or self._shared_decoded is not None:
                     self._read_feed()
+                self._read_node_feed()
                 if self.capture is not None:
                     self.capture.sync()
             except OSError:
@@ -756,22 +892,32 @@ class Viewer:
             for code in sorted(self.seen, key=lambda code: self.seen[code].last)[:len(self.seen) - MAX_SEEN]:
                 del self.seen[code]
 
-    def _read_feed(self):
+    def _read_feed(self, force=False):
         """Aircraft as a readsb or dump1090 lists them. It gives no raw frames. Its ages count back from when the
         file was written, which is a while before it is read. They are rounded to tenths of a second, so the same
         place at nearly the same time is the position already taken. An aircraft heard again after
         FORGET_SECONDS of silence starts afresh, as with the decoder. One listed at 0 kt without a track has no
         heading: the one it had while it moved is not shown as its heading now."""
         mono = self.mono()
-        if mono - self._feed_at < FEED_SECONDS:
+        if not force and mono - self._feed_at < FEED_SECONDS:
             return
         self._feed_at = mono
-        clock = self.clock()
-        data = adsb.read_feed(self.feed, clock)
+        if self._shared_decoded is not None:
+            clock = mono
+            data = self._shared_decoded()
+        elif self._adsbee is not None:
+            clock = mono
+            data = self._adsbee.snapshot(mono)
+        else:
+            clock = self.clock()
+            data = adsb.read_feed(self.feed, clock)
         if data is None or data["now"] == self._feed_now or not isinstance(data.get("aircraft"), list):
             return
         self._feed_now = data["now"]
         written = mono - max(0.0, clock - data["now"])
+        self._consume_feed(data, written)
+
+    def _consume_feed(self, data, written):
         for report in data["aircraft"]:
             code = report.get("hex") if isinstance(report, dict) else None
             if not isinstance(code, str) or not _HEX.fullmatch(code.lower()):
@@ -901,10 +1047,23 @@ class Viewer:
 
     def status(self):
         capture = self.capture
+        state = self.state
+        node_status = self._node_feed.status() if self._node_feed is not None else {}
+        active_nodes = node_status.get("sources", 0)
+        if active_nodes and state not in (adsb.RUNNING, adsb.SYSTEM):
+            state = adsb.RUNNING if node_status.get("ready", 0) else adsb.STARTING
         words = self._source_detail or (SHARED if self.shared and self.state == adsb.RUNNING else
                                        self.words.get(self.state, ""))
-        return {"state": self.state, "detail": words, "shared": self.shared, "aircraft": len(self.seen),
-                "frames": self.frames, "raw": self.feed is None, "listening": self.state in (adsb.RUNNING, adsb.SYSTEM),
+        if state != self.state:
+            words = node_status.get("detail", "") if state == adsb.STARTING else self.words.get(state, "")
+        decoded_only = (self._node_feed is not None or self._shared_nodes is not None) and \
+            self.proc is None and (self._tapped is None or
+                                  getattr(self._tapped, "decoder", None) is None and
+                                  getattr(self._tapped, "proc", None) is None)
+        return {"state": state, "detail": words, "shared": self.shared, "aircraft": len(self.seen),
+                "frames": self.frames, "raw": self.feed is None and self.source != "adsbee" and
+                self._shared_decoded is None and not decoded_only,
+                "listening": state in (adsb.RUNNING, adsb.SYSTEM),
                 "capture": None if capture is None else {"name": capture.stem, "points": capture.points,
                                                           "frames": capture.raw, "size": capture.size}}
 

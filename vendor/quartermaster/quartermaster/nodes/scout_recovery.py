@@ -13,7 +13,7 @@ import threading
 MAX_ATTEMPTS = 2
 BACKOFF_SECONDS = 5.0
 FAILURES = frozenset(("clock-timeout", "host-check", "write-timeout", "write-interrupted",
-                      "reply-timeout", "invalid-reply", "reply-interrupted", "session-limit"))
+                      "reply-timeout", "invalid-reply", "reply-interrupted", "session-limit", "node-silence"))
 
 
 @dataclass(eq=False)
@@ -22,6 +22,7 @@ class RecoveryToken:
     owner: object
     recording_generation: int
     connection_generation: int
+    hub: bool
     cancelled: threading.Event
 
 
@@ -90,13 +91,16 @@ outside that lock. Cancellation never joins a serial worker.
             manager.recording_generation == token.recording_generation and \
             manager._scout_generation == token.connection_generation and \
             token.node_id not in manager.lent.values() and token.node_id not in manager.away.values() and \
-            manager._entry(token.node_id) is not None
+            manager._entry(token.node_id) is not None and \
+            bool(manager._entry(token.node_id).get("hub")) == token.hub
 
     def failed_link(self, link, reason):
         manager = self.manager
         if reason not in FAILURES or self.factory is None or link.node_id != self.node_id or \
                 manager.owner is None or manager.sinks is None or manager._stop.is_set() or \
                 not manager.allow_scout or manager._entry(link.node_id) is None:
+            return
+        if reason == "node-silence" and link.transport != "scout-gpio-sync2w-v1":
             return
         self.failure = reason
         if self.attempts >= MAX_ATTEMPTS:
@@ -109,7 +113,8 @@ outside that lock. Cancellation never joins a serial worker.
                 self.state = "waiting"
             return
         self.token = RecoveryToken(link.node_id, manager.owner, manager.recording_generation,
-                                   manager._scout_generation, threading.Event())
+                                   manager._scout_generation, bool(manager._entry(link.node_id).get("hub")),
+                                   threading.Event())
         if not self.valid(self.token):
             return
         self.state = "waiting"

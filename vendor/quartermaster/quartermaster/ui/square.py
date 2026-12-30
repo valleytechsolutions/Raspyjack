@@ -504,7 +504,9 @@ class SquareUI:
         if lora_only and (s.get("lora") or {}).get("detail"):
             extras.append(s["lora"]["detail"])
         warning = screen.warning(app, s)
-        reserve = self.small.size + 3 if warning or extras else 0
+        # Preserve a warning's outcome, which may be on its second line.
+        warning_lines = min(2, len(c.wrap(warning[0], self.size - 10, self.small))) if warning else 0
+        reserve = max(warning_lines, int(bool(extras))) * (self.small.size + 3)
         header = min(20 if self.large else 13, max(10, (bottom - y - reserve) // (len(counts) + 2)))
         face = self.body if header >= 18 else self.small
         timer = clock(s["elapsed"])

@@ -7,6 +7,7 @@ row, and remembers which extremes still have to be written to the log.
 
 import bisect
 import heapq
+from itertools import islice
 import math
 import threading
 import weakref
@@ -338,6 +339,40 @@ class Tracker:
         out.sort(key=lambda item: item[1][3])
         return out
 
+    def pending_extremes(self, devices):
+        """A bounded batch's endpoints, without marking failed writes as accepted.
+
+        Pressure retirement uses this with extreme_saved while its owner keeps
+        observations and journal rotation serialized.
+        """
+        out = []
+        with self.lock:
+            for device in devices:
+                if self.devices.get((device.kind, device.mac)) is not device or \
+                        device.best is None or device.ignored:
+                    continue
+                if self.extremes:
+                    out.extend((device, point) for point in device.ends.chosen() if point not in device.sent)
+                else:
+                    if device.best[0] > device.logged_best:
+                        out.append((device, device.best))
+                    if device.worst[0] < device.logged_worst:
+                        out.append((device, device.worst))
+        out.sort(key=lambda item: item[1][3])
+        return out
+
+    def extreme_saved(self, device, point):
+        """A pressure-drained endpoint was accepted by its writer, so it may be retired."""
+        with self.lock:
+            if self.devices.get((device.kind, device.mac)) is not device:
+                return
+            self._logged(device, point)
+            if self.extremes and self._done(device):
+                device.fresh = False
+                self._fresh.pop((device.kind, device.mac), None)
+                if not self._fresh:
+                    self._fresh.clear()
+
     def _invalidate_recent(self, kind):
         for row in self._recent_rows[kind]:
             self._recent_members.pop(row[1], None)
@@ -434,6 +469,26 @@ class Tracker:
         with self.lock:
             return sorted(self.devices.values(), key=lambda d: d.order)
 
+    def oldest(self, count):
+        """A bounded batch in last-observation order, without copying or sorting drive history.
+
+        The caller must serialize observation, summary persistence and retirement.
+        A selected device remains live until forget_selected is called.
+        """
+        with self.lock:
+            return list(islice(self.devices.values(), max(0, count)))
+
+    def forget_selected(self, devices):
+        """Retire exactly the records whose pending rows and summaries the caller has saved.
+
+        A replacement visit or a record with unlogged extrema must remain live.
+        """
+        with self.lock:
+            keys = [(device.kind, device.mac) for device in devices
+                    if self.devices.get((device.kind, device.mac)) is device and
+                    (device.best is None or device.ignored or self._done(device))]
+            return self._remove(keys)
+
     def forget(self, limit, idle_before):
         """On a very long drive, free memory: past `limit` devices, drop the ones unheard for longest.
 
@@ -450,30 +505,36 @@ class Tracker:
                     break
                 if device.best is None or device.ignored or self._done(device):
                     gone.append(key)
-            keys, gone = gone, [self.devices.pop(key) for key in gone]
-            if gone:
-                self._recent_cache.clear()
-                self._recent_generation += 1
-            for device in gone:
-                self._held[device.kind] -= 1
-                if device.part_index is not None:
-                    # Keep rotation's reset behavior for callers still holding a
-                    # summary record, without retaining its full data ourselves.
-                    # Reappearing addresses receive a distinct Device and index.
-                    self._parted[device.part_index] = weakref.ref(device)
-            for kind in {device.kind for device in gone} & self._recent_rows.keys():
-                rows = self._recent_rows[kind]
-                kept = [row for row in rows if (kind, row[2].mac) in self.devices]
-                if len(kept) != len(rows):
-                    for row in rows:
-                        self._recent_members.pop(row[1], None)
-                    self._recent_rows[kind] = kept
-                    self._recent_members.update((row[1], row) for row in kept)
-                    if self._held[kind] > len(kept):
-                        self._invalidate_recent(kind)
-            self._gone.update((key, device.part) for key, device in zip(keys, gone) if device.part is not None)
-            for key in [key for key in self._fresh if key not in self.devices]:
-                del self._fresh[key]
+            return self._remove(gone)
+
+    def _remove(self, keys):
+        """Remove a prepared batch while holding lock; preserve compact open-part ownership."""
+        gone = [self.devices.pop(key) for key in keys]
+        if gone:
+            self._recent_cache.clear()
+            self._recent_generation += 1
+        for key, device in zip(keys, gone):
+            self._held[device.kind] -= 1
+            if device.part_index is not None:
+                # Keep rotation's reset behavior for callers still holding a
+                # summary record, without retaining its full data ourselves.
+                # Reappearing addresses receive a distinct Device and index.
+                self._parted[device.part_index] = weakref.ref(device)
+            if device.part is not None:
+                self._gone[key] = device.part
+            self._fresh.pop(key, None)
+        if not self._fresh:
+            self._fresh.clear()
+        for kind in {device.kind for device in gone} & self._recent_rows.keys():
+            rows = self._recent_rows[kind]
+            kept = [row for row in rows if (kind, row[2].mac) in self.devices]
+            if len(kept) != len(rows):
+                for row in rows:
+                    self._recent_members.pop(row[1], None)
+                self._recent_rows[kind] = kept
+                self._recent_members.update((row[1], row) for row in kept)
+                if self._held[kind] > len(kept):
+                    self._invalidate_recent(kind)
         return gone
 
     def summary(self):

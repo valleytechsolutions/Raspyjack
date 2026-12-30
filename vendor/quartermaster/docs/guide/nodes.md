@@ -163,15 +163,31 @@ ESP32 node options and do not offer the Scout profile. A known Scout cannot fall
 For the current seated connection, choose **Node > Flash a node > Scout Cap Companion**.
 It installs Pingequa's official Scout Cap `v0.4.1` firmware for the SYNC-2W v4 host profile.
 Follow the [Companion guide](../Scout-Companion.md#choose-the-matching-firmware) for detached native-USB
-flashing, the explicit first-install erase, separate host migration and **Connect C5**. Keep Scout's own
+flashing, the explicit first-install erase and separate host migration. Keep Scout's own
 USB socket empty while seated. GPIO flashing is not supported.
 
-A connected Scout uses **Role > Scanner** for local Wi-Fi and optional Bluetooth, or **Role > Hub** for a
+Open **Settings > Scout Cap**, or the existing Scout in **Node > My nodes**, then **GPIO link**.
+**R: Check GPIO** remains available when disconnected or unprepared. It reports the host condition
+without switching pins or opening a C5 connection. **Connect C5** is offered when the route and ownership
+allow it; press **OK** on the connection page once and wait for verification. A host check marked
+**Ready** does not prove firmware compatibility or physical presence. The [Scout connection procedure
+and failure table](../Scout-Cap.md#connect-scout-through-gpio) distinguish setup, routing, power, firmware
+and busy/recovery failures.
+
+Header USB activation belongs in **Settings > Top connector**, outside the Scout node. The current
+Companion profile requires the top D+/D− USB route off; ordinary side USB adapters can remain connected.
+A passive USB board on the header uses that restricted route. Changing hardware requires the
+[power-off procedure](top-connector.md#changing-the-hardware); the presence of an ALFA alone does not
+block Scout.
+
+Use the same saved Scout node for **Role**, **Wi-Fi bands** and **Bluetooth**. A connected Scout uses
+**Role > Scanner** for local Wi-Fi and optional Bluetooth, or **Role > Hub** for a
 dedicated wireless relay. It cannot do both at once. In Scanner mode, choose **All supported** (2.4 and
 5 GHz), **2.4 GHz only** or **5 GHz only**, then choose Bluetooth separately. Country limits, global bands
 and saved per-node choices constrain automatic channel sharing. No ESP32-C5 can receive a 6 GHz share.
 The Hub page offers **Add a wireless node** when it is connected and ready. A saved role is not proof
-of live readiness. Second-node forwarding and the bundled first-install handheld flow remain unverified
+of live readiness. A disconnected entry keeps its saved choices; controls that require verified firmware
+capabilities become available after connection. Second-node forwarding and the bundled first-install handheld flow remain unverified
 on physical hardware; see the Companion guide for the current acceptance limits.
 
 #### Legacy Scout profiles
@@ -189,24 +205,28 @@ to the reviewed kernel/overlay configuration and reserves BCM7/22; it has an exa
 After setup, **Node > My nodes > Scout Cap > Connect C5** connects the installed GPIO image explicitly.
 Leave Scout USB unplugged while seated, and retain the working GPS source/baud rate. The saved Scout entry
 keeps its settings when disconnected; it does not create an extra entry for the same known board. Distinct
-Scout identities and generic C5 nodes remain separate. **Settings > Scout Cap status** and the Scout shortcut
+Scout identities and generic C5 nodes remain separate. **Settings > Scout Cap** and the Scout shortcut
 lead to the same entry. Merely opening a page does not probe, flash or start the board.
 
 Use **Role > Scanner** for local observations or **Role > Hub** for a dedicated relay. A hub does not scan
 locally; its detail page offers **Add a wireless node**. A chosen role or saved band preference is separate
 from live readiness. **GPIO link** shows cached counters and whether the latest status is live.
 **Interrupted / Recovery required** means the link stopped after an ambiguous transfer; it does not mean
-the cap was physically unplugged. There is no automatic retry and saved node settings remain intact.
-After **Stop + save**, open the Scout's **Connection status** and choose **Recover C5**. This explicit action
+the cap was physically unplugged. A previously verified connection can receive at most two automatic
+recovery attempts during its current recording, while GPS and other radios retain their settings.
+**Waiting for lease** and **Reconnecting…** show this work; an absent cap or failed first connection does
+not qualify. If **Recover manually** appears, use **Stop + save**, then open the Scout's **Connection status**
+and choose **Recover C5**. This explicit FLOW2 action
 waits about 32 seconds, then verifies a new connection without changing GPS, power or pin routing. It can be
 cancelled. If recovery fails, close Quartermaster and use the physical power-off procedure in the
 [Scout recovery guide](../Scout-GPIO-Flow.md#if-the-link-is-interrupted). A UART clock warning concerns the
 serial link's host timing, not the date/NTP setting used by uploads.
 
-The current GPIO protocol has a 65,535-record session limit, including native status/control records as well
-as observations. Reaching it shows **Session limit reached** and requires saving and explicit recovery;
-automatic session renewal is not implemented. Ordinary USB adapters and the separate GPS keep their existing
-operation when the Scout link stops.
+The legacy FLOW2 protocol has a 65,535-record session limit, including native status/control records as well
+as observations. **Session limit reached** ends that session and is subject to the same bounded recovery
+budget; unlimited session renewal is not implemented. If automatic recovery is unavailable or exhausted,
+save before explicit recovery. Ordinary USB adapters and the separate GPS keep their existing operation
+when the Scout link stops.
 
 The original Pingequa `1.1.0` firmware has a separate **Check** operation on a prepared host. It verifies C5
 identity while reading the existing GPS status; it does not create a scanning node or pair a hub.
@@ -237,7 +257,7 @@ BLE and legacy relay timing remains unknown on that route. Counts may therefore 
 See [FLOW behavior and limits](../Scout-GPIO-Flow.md) before relying on a new configuration.
 
 The [Scout guide](../Scout-Cap.md) includes PINGEQUA credit, separate C5/GPS contacts, USB recovery and firmware
-choices. GPIO light and Identify controls are hidden for Scout. Do not select **Stamp C5 node** or change the
+choices. GPIO light and Identify controls are hidden for Scout. Do not select **C5 Serial** or change the
 working GPS baud to match the C5. If a verified flash does not restart the detached cap, unplug USB for five
 seconds and reconnect. Keep it detached for USB use; power the host fully off and unplug Scout USB before
 reseating. [Disable the host setup](../Scout-GPIO-Flow.md#updates-and-disabling-the-host-setup) to restore its
@@ -247,13 +267,13 @@ saved boot configuration; this does not restore a different firmware image on th
 
 The [CardConverter V2 integration plan](cardconverter-v2.md) covers the separate JustCallMeKoko C5 Flipper adapter target. Its UART routing and accessory profile are still under review; the Stamp-C5 option below does not establish converter compatibility.
 
-A Stamp-C5 can also be wired to the top port of the CardputerZero instead of USB, the way Evil-M5 wires its C5 slave: Stamp-C5 **G6** to the Cardputer's **TX** (G14), **G7** to its **RX** (G15), **5V** to **5V** and **GND** to **GND**. It needs node firmware 1.3.0 or newer. Flash it first over its USB-C port, then wire it.
+A Stamp-C5 with the supported native Quartermaster UART firmware can use the CardputerZero top port instead of USB. The matched profile uses Stamp **G6 RX** to host **G14 TX**, Stamp **G7 TX** to host **G15 RX**, and verified power and ground connections. Flash the matching firmware over detached USB first. Other firmware or a direct-fit board can use different pins; the Stamp's shape alone does not establish electrical compatibility.
 
-1. Set **Settings > Top port TX/RX** to **Stamp C5 node**. Quartermaster switches on the 5 V of the top port and talks to the Stamp-C5 at 115200 baud.
-2. It shows up as **New node found**, like a node on USB. Press **OK** to add it. Its screen says **on the top port**.
+1. Open **Settings > Top connector** and select **C5 Serial**. Read the confirmation, quit Quartermaster, power off and fit the verified wiring. USB board routing is a separate choice and may be staged for the same power cycle. Follow the [Top connector guide](top-connector.md) before changing hardware.
+2. After the next boot, Quartermaster checks the native Stamp profile at **115200 baud, 8N1**. A matching device shows up as **New node found**, like a node on USB. Press **OK** to add it. Its screen says **on the top port**.
 3. To use it as the bridge to a cluster of wireless ESP32 nodes over ESP-NOW, open it in **Node > My nodes** and choose **Role > Hub**, then add the wireless nodes as in [Wireless nodes](#wireless-nodes).
 
-The top port shares its UART with the Cap and the Grove port, so while it is set to **Stamp C5 node** a GPS on the cap or the Grove port is not used. A USB GPS works as before. Its firmware is updated over its USB-C port, not over the top port. The top port is slower than USB, so a busy cluster can report sightings later. Buffers are finite: sustained traffic can drop observations, which the node counts in its status reports.
+The top UART shares its pins with Cap/Grove GPS. An explicit UART GPS preference blocks C5 Serial; Quartermaster does not silently change that preference. Auto GPS searches exclude the UART while C5 Serial owns it, and a USB GPS remains eligible. Scout GPIO and C5 Serial are separate supported setups. Firmware updates use detached USB, not the top port. UART is slower than native USB: sustained cluster traffic can exceed its finite buffers and drop observations, which the node counts in its status reports.
 
 ## Wireless nodes
 

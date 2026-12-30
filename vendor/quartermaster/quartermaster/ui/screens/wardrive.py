@@ -2,6 +2,7 @@
 
 import time
 
+from quartermaster.system import performance
 from quartermaster.system.language import message as ui_message
 from quartermaster.system.language import join_messages
 from quartermaster.aircraft import adsb
@@ -120,6 +121,12 @@ class Wardrive(Screen):
     @staticmethod
     def warning(app, s):
         fix = s["gps"]
+        pressure = performance.storage_pressure_snapshot(s.get("storage_pressure"))
+        if pressure and pressure["paused"]:
+            messages = {"full": ui_message("Recording paused: storage full."),
+                        "readonly": ui_message("Recording paused: storage is read-only."),
+                        "restart": ui_message("Recording paused. Stop + save, then restart.")}
+            return messages.get(pressure["reason"], ui_message("Recording paused: storage error.")), RED
         if s["error"]:
             return s["error"], RED
         waiting = s.get("waiting_for_fix")
@@ -151,6 +158,14 @@ class Wardrive(Screen):
         if not app.square and s.get("lora") is not None and not app.cfg.get("country_set"):
             return ui_message("LoRa uses the %s band. Set your country in Settings.") % sx1262.region_name(
                 app.cfg.get("country", "US")), AMBER
+        storage = s.get("alert_storage") or s.get("watch") or {}
+        if storage.get("storage_errors", 0) or storage.get("storage_dropped", 0):
+            return ui_message("Alert log incomplete. See Diagnostics."), AMBER
+        if pressure and pressure["skipped"]:
+            return ui_message("Recording gap: %d observations not saved.") % pressure["skipped"], AMBER
+        detection = s.get("alert_detection") or s.get("watch") or {}
+        if detection.get("sweep_dropped", 0):
+            return ui_message("Some grouped Wi-Fi alert checks skipped"), AMBER
         return None
 
     @staticmethod
@@ -387,7 +402,9 @@ class Summary(Screen):
     def __init__(self, status):
         self.s = status
         saved = status["log"] or status.get("aircraft_log") or status.get("mesh_log") or status.get("local_log")
-        self.title = ui_message("WARDRIVE SAVED") if saved and not status["failed"] else ui_message("WARDRIVE ENDED")
+        pressure = performance.storage_pressure_snapshot(status.get("storage_pressure"))
+        self.skipped = pressure["skipped"] if pressure else 0
+        self.title = ui_message("WARDRIVE SAVED") if saved and not status["failed"] and not self.skipped else ui_message("WARDRIVE ENDED")
 
     def hints(self, app):
         again = ui_message("New LoRa drive") if self.s.get("lora_only") else ui_message("New wardrive")
@@ -426,13 +443,15 @@ class Summary(Screen):
         elif sky is not None or heard is not None:
             rows.insert(2, (ui_message("Aircraft") if heard is None else ui_message("Mesh nodes"), "{:,}".format(sky if heard is None
                                                                                          else heard)))
+        if self.skipped:
+            rows.insert(-1, (ui_message("Not recorded"), "{:,}".format(self.skipped)))
         return rows
 
     def render(self, c, app):
         s = self.s
         saved = self.saved
         rows = self.rows()
-        step = 17 if len(rows) <= 6 else 15
+        step = 17 if len(rows) <= 6 else 15 if len(rows) <= 7 else 13
         if s["failed"]:
             c.text((8, TOP - 1), s["failed"], font("ui", 9), RED, width=W - 16)
         for i, (label, value) in enumerate(rows):
@@ -449,6 +468,25 @@ class Summary(Screen):
         """Where the saved log goes next, as (text, color)."""
         s = self.s
         saved = self.saved
+        if self.skipped:
+            return ui_message("Recording gap: %d observations not saved.") % self.skipped, AMBER
+        storage = s.get("alert_storage") or s.get("watch") or {}
+        if storage.get("storage_finishing") or storage.get("storage_pending", 0):
+            drive = getattr(app, "drive", None)
+            current = getattr(drive, "alert_storage_status", None)
+            key = "alert_storage"
+            if not callable(current):
+                current = getattr(getattr(drive, "watch", None), "status", None)
+                key = "watch"
+            if callable(current):
+                storage = s[key] = current()
+        if storage.get("storage_errors", 0) or storage.get("storage_dropped", 0):
+            return ui_message("Alert log incomplete. See Diagnostics."), AMBER
+        if storage.get("storage_finishing") or storage.get("storage_pending", 0):
+            return ui_message("Alert log is still saving."), AMBER
+        detection = s.get("alert_detection") or s.get("watch") or {}
+        if detection.get("sweep_dropped", 0):
+            return ui_message("Some grouped Wi-Fi alert checks skipped"), AMBER
         status = app.upload_status()
         sites = [info["name"] for service, info in status["services"].items()
                  if info["configured"] and service in uploads.sites(saved)]

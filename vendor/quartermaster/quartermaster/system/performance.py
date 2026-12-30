@@ -26,6 +26,34 @@ SHARED_REASON_CODES = frozenset(("handoff-timeout", "node-expired", "scope-chang
 SHARED_RECOVERY_STATES = frozenset(("restoring", "stabilizing", "backoff", "retrying", "exhausted", "terminal"))
 USB_STALL_STATES = frozenset(("suspected", "queued", "recovering", "verifying", "verified", "unsupported",
                               "exhausted", "failed", "clear", "interrupted"))
+STORAGE_PRESSURE_COUNTS = ("skipped_wifi", "skipped_ble", "skipped_bt", "skipped", "pauses", "resumes")
+ALERT_DETECTION_COUNTS = ("sweep_pending_observations", "sweep_dropped", "sweep_observations_dropped",
+                          "sweep_unknown_dropped")
+
+
+def alert_detection_snapshot(status):
+    """Only bounded numeric compound-check facts, never observation payloads."""
+    if not isinstance(status, dict):
+        return {}
+    return {key: status[key] for key in ALERT_DETECTION_COUNTS
+            if type(status.get(key)) is int and 0 <= status[key] < 2 ** 63}
+
+
+def storage_pressure_snapshot(status):
+    """Keep recording-gap counters without filesystem paths or raw errors."""
+    if not isinstance(status, dict) or type(status.get("paused")) is not bool:
+        return None
+    reason = status.get("reason")
+    if not isinstance(reason, str) or reason not in ("", "full", "readonly", "failed", "restart"):
+        return None
+    if any(type(status.get(key)) is not int or not 0 <= status[key] < 2 ** 63
+           for key in STORAGE_PRESSURE_COUNTS):
+        return None
+    if status["skipped"] != sum(status[key] for key in ("skipped_wifi", "skipped_ble", "skipped_bt")) or \
+            status["resumes"] > status["pauses"]:
+        return None
+    return {"paused": status["paused"], "reason": reason,
+            **{key: status[key] for key in STORAGE_PRESSURE_COUNTS}}
 
 
 def usb_stall_snapshot(status):
@@ -255,6 +283,14 @@ def _report(found):
         status = bluetooth_snapshot(found["bluetooth_recovery"])
         if status is not None:
             clean["bluetooth_recovery"] = status
+    if "storage_pressure" in found:
+        status = storage_pressure_snapshot(found["storage_pressure"])
+        if status is not None:
+            clean["storage_pressure"] = status
+    if "alert_detection" in found:
+        status = alert_detection_snapshot(found["alert_detection"])
+        if status:
+            clean["alert_detection"] = status
     if "process" in found:
         if not isinstance(found["process"], dict):
             raise ValueError("Invalid process measurements")

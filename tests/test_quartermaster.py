@@ -347,8 +347,10 @@ class QuartermasterTests(unittest.TestCase):
                                       ("1.5.13", target), ("1.5.13-1", target), ("1.5.14~rc1", target),
                                       ("1.5.14", target), ("1.5.14-1", target),
                                       ("1.5.14+scanalert2+bluetooth1", target),
-                                      ("1.5.15~rc1", target), ("1.5.15", None),
-                                      ("1.5.15-1", None), ("1.5.16", None),
+                                      ("1.5.15~rc1", target), ("1.5.15", target),
+                                      ("1.5.15-1", target), ("1.5.16~rc3", target),
+                                      ("1.5.16~rc8", target), ("1.5.16", None),
+                                      ("1.5.16-1", None), ("1.5.17", None),
                                       ("2.0", None), (None, None)):
                 def run(args, **kwargs):
                     if args[0] == "/usr/bin/dpkg-query":
@@ -366,13 +368,15 @@ class QuartermasterTests(unittest.TestCase):
             from quartermaster.online.updates_check import newer
 
             self.assertEqual(__version__, build)
-            self.assertEqual(build, "1.5.15")
-            order = ["1.4.23", "1.5.1", "1.5.2", "1.5.2-1", "1.5.3", "1.5.4", "1.5.5", "1.5.6", "1.5.7", "1.5.8", "1.5.9", "1.5.10", "1.5.11", "1.5.12", "1.5.13", "1.5.14", build, "1.5.16"]
+            self.assertEqual(build, "1.5.16")
+            order = ["1.4.23", "1.5.1", "1.5.2", "1.5.2-1", "1.5.3", "1.5.4", "1.5.5", "1.5.6", "1.5.7", "1.5.8", "1.5.9", "1.5.10", "1.5.11", "1.5.12", "1.5.13", "1.5.14", "1.5.15", build, "1.5.17"]
             self.assertTrue(all(newer(right, left) for left, right in zip(order, order[1:])))
             self.assertTrue(newer(build, "1.5.12~rc7"))
             self.assertTrue(newer(build, "1.5.13~rc2"))
             self.assertTrue(newer(build, "1.5.14~rc1"))
             self.assertTrue(newer(build, "1.5.15~rc1"))
+            self.assertTrue(newer(build, "1.5.16~rc3"))
+            self.assertTrue(newer(build, "1.5.16~rc8"))
             self.assertFalse(newer("1.5.12~rc7", "1.5.11"))
             self.assertFalse(newer(build, build))
 

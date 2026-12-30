@@ -46,7 +46,7 @@ You need no Wi-Fi adapter at all to start. The built-in Wi-Fi, Bluetooth and a G
 
 Quartermaster works with:
 
-- any USB GPS that sends standard NMEA data (for example u-blox or Quectel LC29H),
+- any USB GPS that sends standard NMEA data (for example u-blox, Quectel LC29H or the [Waveshare LG290P](lg290p.md)),
 - the GPS on the Cap LoRa-1262,
 - a Grove GPS unit,
 - gpsd (a Linux program that shares a GPS between apps).

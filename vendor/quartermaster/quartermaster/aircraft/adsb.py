@@ -25,7 +25,7 @@ import subprocess
 import threading
 import time
 
-from quartermaster.aircraft import hackrf, mode_s
+from quartermaster.aircraft import adsbee, hackrf, mode_s
 from quartermaster.logbook import recovery, wigle
 from quartermaster.system import faults, hardware
 
@@ -59,12 +59,13 @@ GONE_WORDS = ("no supported devices", "no rtl-sdr", "device not found")
 DENIED_WORDS = ("usb_open error -3", "access denied", "insufficient permissions")
 NO_RTLSDR_WORDS = ("not recognized", "not enabled in this build")
 
-OFF, NO_DONGLE, NO_TOOLS, BUSY, RUNNING, SYSTEM, FAILED, READY, DENIED, DRIVER = (
-    "off", "no_dongle", "no_tools", "busy", "running", "system", "failed", "ready", "denied", "driver")
+OFF, NO_DONGLE, NO_TOOLS, BUSY, RUNNING, SYSTEM, FAILED, READY, DENIED, DRIVER, STARTING = (
+    "off", "no_dongle", "no_tools", "busy", "running", "system", "failed", "ready", "denied", "driver", "starting")
 WORDS = {OFF: "Off in Settings", NO_DONGLE: "Not plugged in", NO_TOOLS: "rtl-sdr is missing. Reinstall Quartermaster",
          BUSY: "In use by another program", RUNNING: "Running", SYSTEM: "Uses the aircraft program that already runs",
          FAILED: "It stopped. Trying again soon.", READY: "Ready. It listens in the next wardrive.",
-         DENIED: "No permission yet. Restart the Cardputer once.", DRIVER: "Restart the Cardputer once to use it"}
+         DENIED: "No permission yet. Restart the Cardputer once.", DRIVER: "Restart the Cardputer once to use it",
+         STARTING: "Waiting for aircraft clock confirmation"}
 PI_WORDS = dict(WORDS, **{DENIED: "No permission yet. Restart the Pi once.", DRIVER: "Restart the Pi once to use it"})
 
 _HEX = re.compile(r"[0-9a-f]{6}")
@@ -746,12 +747,26 @@ class Receiver:
     def __init__(self, logs, gps, clock=time.time, log=None, launcher=subprocess.Popen, which=shutil.which,
                  dongles=hardware.rtl_sdr_dongles, feeds=SYSTEM_FEEDS, out=None, cpus=os.cpu_count,
                  runner=subprocess.run, kill=None, poll=POLL_SECONDS, max_hdop=None, epoch=None, tools=shutil.which,
-                 mono=None, gate=None, source="auto", serial="", hackrfs=None):
+                 mono=None, gate=None, source="auto", serial="", hackrfs=None, adsbee_serial="",
+                 adsbees=None, adsbee_factory=None, node_feed_factory=None):
         self.logs, self.gps, self.clock, self.log = Path(logs), gps, clock, log or (lambda: None)
         self.gate = gate or (lambda: True)
         self.source, self.serial = source, serial
         self.hackrfs = hackrfs or hackrf.devices
         self._hackrf_serial, self._source_detail = "", ""
+        self.adsbee_serial = adsbee_serial
+        self.adsbees = adsbees or adsbee.devices
+        self.adsbee_factory = adsbee_factory or adsbee.Receiver
+        self._adsbee = None
+        self._adsbee_serial = ""
+        self._adsbee_gate_at = None
+        self._adsbee_gate_closed = False
+        self._adsbee_positions = {}
+        self.node_feed_factory = node_feed_factory if source == "auto" else None
+        self._node_feed = None
+        self._node_gate_at = None
+        self._node_gate_closed = False
+        self._node_positions = {}
         self.epoch = epoch or (lambda fix: self.clock())
         self.launcher, self.which, self.dongles, self.feeds = launcher, which, dongles, feeds
         self.out, self.cpus, self.runner, self.kill, self.poll = out, cpus, runner, kill, poll
@@ -779,8 +794,12 @@ class Receiver:
         return len(self.sky)
 
     def status(self):
-        return {"state": self.state, "aircraft": len(self.sky),
-                "detail": self._source_detail or WORDS.get(self.state, "")}
+        state, detail = self.state, self._source_detail or WORDS.get(self.state, "")
+        nodes = self._node_feed.status() if self._node_feed is not None else {}
+        if nodes.get("sources", 0) and state not in (RUNNING, SYSTEM):
+            state = RUNNING if nodes.get("ready", 0) else STARTING
+            detail = WORDS.get(RUNNING, "") if state == RUNNING else nodes.get("detail", "")
+        return {"state": state, "aircraft": len(self.sky), "detail": detail}
 
     def prepare(self, epoch):
         """Name the file after the wardrive's start, for a wardrive that ends without a WiGLE log."""
@@ -808,6 +827,10 @@ class Receiver:
         if self._thread is not None and self._thread.ident is not None:
             self._thread.join(self.poll + STOP_WAIT + 5)
         self._end()
+        with self._cleanup:
+            provider, self._node_feed = self._node_feed, None
+        if provider is not None:
+            provider.close()
 
     def name(self):
         log = self.log()
@@ -907,8 +930,19 @@ class Receiver:
         self._end()
 
     def _tick(self):
+        if self._stop.is_set():
+            return
+        if self._node_feed is None and self.node_feed_factory is not None and not self._stop.is_set():
+            provider = self.node_feed_factory()
+            with self._cleanup:
+                if not self._stop.is_set() and self._node_feed is None:
+                    self._node_feed, provider = provider, None
+            if provider is not None:
+                provider.close()
+        if self._stop.is_set():
+            return
         self._watch()
-        if self.feed is None and self.proc is None:
+        if self.feed is None and self.proc is None and self._adsbee is None:
             self._connect()
         self._read()
         if self.sky.changed and time.monotonic() - self._journaled >= JOURNAL_SECONDS:
@@ -922,6 +956,14 @@ class Receiver:
         started without one: it is started again with the position, so that its own range check works."""
         if self._ending:
             self._end()
+            return
+        if self.source == "adsbee":
+            receiver = self._adsbee
+            if receiver is not None and receiver.poll() is not None:
+                detail = receiver.error or "ADSBee reception stopped. Trying again soon"
+                self._end()
+                self.state, self._source_detail = FAILED, detail
+                self._failed_at = self.mono()
             return
         proc = self.proc
         if proc is not None and proc.poll() is None and not self._plugged():
@@ -949,6 +991,9 @@ class Receiver:
             self.feed = None
 
     def _connect(self):
+        if self.source == "adsbee":
+            self._connect_adsbee()
+            return
         if self.source == "hackrf":
             self._connect_hackrf()
             return
@@ -987,6 +1032,124 @@ class Receiver:
         if self.source == "hackrf":
             return hackrf_present(self.hackrfs(), self._hackrf_serial or self.serial)
         return bool(self.dongles())
+
+    def _connect_adsbee(self):
+        """Only an explicitly selected, positively identified serial receiver may be opened."""
+        if self._stop.is_set() or self._ending:
+            return
+        try:
+            device = adsbee.select_device(self.adsbees(), self._adsbee_serial or self.adsbee_serial)
+        except (adsbee.Unavailable, OSError, ValueError) as exc:
+            self.state = BUSY if isinstance(exc, adsbee.Busy) else NO_DONGLE
+            self._source_detail = str(exc) if isinstance(exc, adsbee.Unavailable) else "ADSBee is not available"
+            self._unplugged = True
+            return
+        if self._failed_at is not None and not self._unplugged and self.mono() - self._failed_at < RETRY_SECONDS:
+            return
+        self._unplugged = False
+        with self._cleanup:
+            if self._stop.is_set() or self._adsbee is not None:
+                return
+            try:
+                receiver = self.adsbee_factory(device, clock=self.mono)
+                self._adsbee = receiver
+                receiver.start()
+                if self._stop.is_set():
+                    self._end()
+                    return
+            except (adsbee.Unavailable, OSError, RuntimeError) as exc:
+                self._end()
+                self.state = BUSY if isinstance(exc, adsbee.Busy) else DENIED if isinstance(exc, PermissionError) else FAILED
+                self._source_detail = ("No permission to open the ADSBee USB port" if isinstance(exc, PermissionError)
+                                       else str(exc) if isinstance(exc, adsbee.Unavailable)
+                                       else "Could not start ADSBee reception")
+                self._failed_at = self.mono()
+                return
+            self._adsbee_serial = device["serial"]
+            self.state, self._source_detail = RUNNING, "Listening with ADSBee (USB)"
+
+    def decoded_feed(self):
+        """Share a bounded decoded snapshot with the viewer without a second serial owner."""
+        receiver = self._adsbee
+        return receiver.snapshot(self.mono()) if receiver is not None else None
+
+    def node_decoded_feed(self):
+        """A bounded viewer snapshot; the manager retains the only hub owner."""
+        provider = self._node_feed
+        return provider.snapshot(self.mono()) if provider is not None else None
+
+    def _read_nodes(self):
+        data = self.node_decoded_feed()
+        if data is None:
+            return
+        now = self.mono()
+        if not self.gate():
+            self._node_gate_closed = True
+            return
+        if self._node_gate_closed:
+            self._node_gate_at, self._node_gate_closed = now, False
+        fix = self.gps.snapshot()
+        epoch = self._time(fix)
+        if epoch < wigle.MIN_EPOCH:
+            return
+        reports, present = [], set()
+        for report in data.get("aircraft", ()):
+            code = report["hex"]
+            present.add(code)
+            heard = data["now"] - max(0.0, _number(report.get("seen")) or 0.0)
+            placed = data["now"] - max(0.0, _number(report.get("seen_pos")) or 0.0)
+            if self._node_gate_at is not None and heard < self._node_gate_at:
+                continue
+            previous = self._node_positions.get(code)
+            if (self._node_gate_at is not None and placed < self._node_gate_at) or \
+                    previous is not None and placed <= previous + 1e-6:
+                report = {key: value for key, value in report.items() if key not in ("lat", "lon", "seen_pos")}
+            elif "lat" in report and "lon" in report:
+                self._node_positions[code] = placed
+            reports.append(report)
+        self._node_positions = {code: stamp for code, stamp in self._node_positions.items() if code in present}
+        with self._lock:
+            self.sky.update({"aircraft": reports}, epoch - max(0.0, now - data["now"]), self._here(fix, epoch))
+
+    def _read_adsbee(self):
+        data = self.decoded_feed()
+        if data is None:
+            return
+        now = self.mono()
+        if not self.gate():
+            self._adsbee_gate_closed = True
+            return
+        if self._adsbee_gate_closed:
+            # The opening happened sometime since the closed poll. Use the
+            # first confirmed open time rather than borrowing a later fix.
+            self._adsbee_gate_at = now
+            self._adsbee_gate_closed = False
+        fix = self.gps.snapshot()
+        epoch = self._time(fix)
+        if epoch < wigle.MIN_EPOCH:
+            return
+        with self._lock:
+            reports, present = [], set()
+            for report in data.get("aircraft", []):
+                code = report["hex"]
+                present.add(code)
+                heard = data["now"] - max(0.0, _number(report.get("seen")) or 0.0)
+                placed = data["now"] - max(0.0, _number(report.get("seen_pos")) or 0.0)
+                if self._adsbee_gate_at is not None and heard < self._adsbee_gate_at:
+                    continue
+                old_position = self._adsbee_positions.get(code)
+                if (self._adsbee_gate_at is not None and placed < self._adsbee_gate_at) or \
+                        (old_position is not None and placed <= old_position + 1e-6):
+                    # An old coordinate must not acquire a new distance from
+                    # the vehicle's later GPS position on each snapshot.
+                    report = {key: value for key, value in report.items() if key not in ("lat", "lon", "seen_pos")}
+                elif "lat" in report and "lon" in report:
+                    self._adsbee_positions[code] = placed
+                reports.append(report)
+            # The native cache is bounded and expires old identities. Retain
+            # position deduplication only for its currently reported identities.
+            self._adsbee_positions = {code: when for code, when in self._adsbee_positions.items() if code in present}
+            self.sky.update({"aircraft": reports}, epoch - max(0.0, now - data["now"]), self._here(fix, epoch))
 
     def _connect_hackrf(self):
         found = self.hackrfs()
@@ -1088,6 +1251,21 @@ class Receiver:
     def _end(self):
         with self._cleanup:
             self._ending = True
+            if self._adsbee is not None:
+                try:
+                    self._read_adsbee()
+                except Exception:
+                    faults.note("Aircraft")
+                if not self._adsbee.close():
+                    self.state, self._source_detail = FAILED, "The ADSBee receiver is still stopping"
+                    return
+                try:
+                    self._read_adsbee()
+                except Exception:
+                    faults.note("Aircraft")
+                if self._adsbee.error:
+                    self._source_detail = self._adsbee.error
+                self._adsbee = None
             ended = end_reader(self.proc, self._listener, self.kill)
             if self.proc is not None and self.state in (RUNNING, SYSTEM):
                 self.feed = None
@@ -1107,6 +1285,10 @@ class Receiver:
             self._ending = False
 
     def _read(self):
+        self._read_nodes()
+        if self._adsbee is not None:
+            self._read_adsbee()
+            return
         if self.decoder is not None:
             self._heard()
             return

@@ -15,8 +15,12 @@ TOP_USB = Path("/sys/class/leds/ext_usb_gpio_fun/brightness")
 
 
 def top_usb_keeps(path, switch=TOP_USB):
-    """True for the top port's 5 V while its D+ and D- are a USB port: a USB board there runs on it, so it stays on."""
-    return Path(path) == RAILS[0] and _word(Path(switch)) not in ("", "0", None)
+    """Release the top rail only when GPIO routing is confirmed.
+
+    An unavailable route is not permission to cut power to a header USB device.
+    Other rails retain their existing restoration policy.
+    """
+    return Path(path) == RAILS[0] and _word(Path(switch)) != "0"
 
 
 def _word(path):

@@ -35,7 +35,8 @@ UNITS = ("quartermaster-radio.socket", "quartermaster-radio.service")
 CARDPUTER_ONLY = frozenset(("nodes/scout_status.py", "nodes/scout_usb.py", "nodes/scout_gpio.py",
                             "nodes/scout_poll.py", "nodes/scout_port.py", "nodes/scout_managed.py", "nodes/scout_profile.py",
                             "nodes/scout_companion.py", "nodes/scout_companion_profile.py", "nodes/scout_companion_transport.py",
-                            "ui/scout_usb.py", "ui/scout_gpio.py", "ui/scout_link.py"))
+                            "ui/scout_usb.py", "ui/scout_gpio.py", "ui/scout_link.py",
+                            "nodes/scout_route.py", "ui/top_connector.py"))
 # The AppStore installs with plain dpkg when Depends are met, so anything left in Recommends would never arrive.
 # rtl-sdr brings rtl_adsb for aircraft, the stick's udev rules and the TV driver blacklist, and starts no service.
 # usb-modeswitch turns adapters that first show a driver disc into Wi-Fi adapters. The firmware packages are the ones

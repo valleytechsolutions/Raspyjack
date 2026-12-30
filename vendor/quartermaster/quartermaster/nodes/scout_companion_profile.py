@@ -75,7 +75,7 @@ def read(root=Path("/"), owner=0):
         return None
 
 
-def host_ready(*, cardputer=False, root=Path("/")):
+def host_ready(*, cardputer=False, root=Path("/"), require_usb_disabled=True):
     """Read-only check that the CardputerZero host has released BCM7 for SYNC-2W.
 
     Never writes boot config, loads or unloads kernel modules, or touches GPIO.
@@ -90,7 +90,8 @@ def host_ready(*, cardputer=False, root=Path("/")):
         return False, "CardputerZero model not verified"
     from quartermaster.nodes.scout_companion_transport import preflight
     try:
-        preflight(cardputer=True, root=root, require_power=False)
+        preflight(cardputer=True, root=root, require_power=False,
+                  require_usb_disabled=require_usb_disabled)
     except (OSError, ValueError) as exc:
         return False, str(exc) or "Top connector host pin setup needed"
     return True, ""
@@ -108,11 +109,15 @@ def candidate(*, cardputer=False, root=Path("/")):
 def approved(*, cardputer=False, root=Path("/"), owner=0, cfg=None):
     if cardputer is not True or os.name != "posix" or type(owner) is not int or owner < 0:
         return None
+    from quartermaster.nodes import scout_route
+    mode = scout_route.effective(cfg or {}, boot=scout_route.boot_id(root))
+    if mode in ("usb", "gpio"):
+        return None
     value = read(root, owner)
     if value is not None:
         from quartermaster.nodes.scout_companion import CompanionProfile
         return CompanionProfile(firmware=value["firmware"], accepted=True)
-    if isinstance(cfg, dict) and cfg.get("scout_companion_enabled") is True and \
+    if isinstance(cfg, dict) and (cfg.get("scout_companion_enabled") is True or mode == "scout") and \
             cfg.get("top_board", "standard") == "standard":
         return candidate(cardputer=True, root=root)
     return None

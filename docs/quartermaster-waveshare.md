@@ -99,6 +99,12 @@ restart, after all recordings have saved and apps have closed, also restarts it 
 Do not reboot or restart the helper during recording. An idle socket with an inactive service is normal: the service
 starts when the app first needs it. Updating the app does not replace the OS kernel or its regulatory policy.
 
+## Recording and upload controls in 1.5.16
+
+Both display sizes keep the same launcher and input handoff. The Logs action menu adds **Upload to…** for a single destination while retaining the existing upload action. The picker identifies whether it applies to the selected log or all eligible saved logs; it does not enable automatic uploads or change other receipts.
+
+Grouped Wi-Fi alert work has a bounded observation budget. A warning and saved counters identify checks omitted under overload, separately from recorded networks. Persistent recording storage faults can pause new recording admission with visible omission counts while scans, GPS and alerts continue. Existing channel, Monitor and GPS settings remain unchanged. Synthetic high-count results do not establish multi-hour Waveshare hardware reliability. [Performance](../vendor/quartermaster/docs/guide/performance.md) · [Uploads](../vendor/quartermaster/docs/guide/uploads.md).
+
 ## Recovery and channel status in 1.5.15
 
 The update retains RaspyJack's display configuration and ownership handoff. Bluetooth recovery, bounded scan-timeout handling and custom-alert cleanup run within Quartermaster; they do not restart NetworkManager or change saved settings. Channel status separates recent independent internal activity from controlled assignments and keeps genuinely unserved bands visible. The internal activity is capability evidence, not proof that each channel was received. Both Waveshare profiles retain their physical acceptance limits. Scout Cap and its GPIO firmware options remain CardputerZero-only.

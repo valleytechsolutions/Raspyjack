@@ -74,15 +74,16 @@ def _gpio_led_on(root, name):
     return value != "0"
 
 
-def preflight(*, cardputer=False, root=Path("/"), require_power=True):
+def preflight(*, cardputer=False, root=Path("/"), require_power=True, require_usb_disabled=True):
     """Read-only checks before mapping GPIO. Never resolve a conflict by force."""
     _require(cardputer is True and os.name == "posix", "CardputerZero only")
     root = Path(root)
     dt = root / "proc/device-tree"
     _require((dt / "model").read_bytes() == b"Raspberry Pi Compute Module 0 Rev 1.0\0",
              "CardputerZero model not verified")
-    _require(not _gpio_led_on(root, "ext_usb_gpio_fun"),
-             "Top connector USB mux must already be disabled")
+    usb_on = _gpio_led_on(root, "ext_usb_gpio_fun")
+    if require_usb_disabled:
+        _require(not usb_on, "Top connector USB mux must already be disabled")
     powered = _gpio_led_on(root, "ext_5v_out")
     if require_power:
         _require(powered, "Scout power is off")
@@ -268,7 +269,13 @@ class CompanionPort:
             self._close_done.wait(WORKER_TIMEOUT)
             if self.closed_by_host:
                 raise ClosedByHost("Scout companion closed by host")
-        _require(not self.closed and self.process.poll() is None, "Scout companion connection interrupted")
+        running = self.process.poll() is None
+        if not running and not self._close_requested:
+            # A dead worker can be observed before its stdout reader reaches
+            # EOF. Record the fault before close() fences that reader, so the
+            # manager can apply its existing bounded recovery policy.
+            self.failure_reason = self.failure_reason or "reply-interrupted"
+        _require(not self.closed and running, "Scout companion connection interrupted")
 
     def _wait(self, kind, sequence=None):
         deadline = self.monotonic() + WORKER_TIMEOUT
