@@ -23,7 +23,7 @@ only limits the number of listeners; it does not disable monitor mode. See [the 
 
 ## What it finds
 
-- **Networks it hears use the same logging rules as ordinary scans**, including configured filters and a usable GPS fix. A network also found by a normal scan still counts once. Switching an adapter to listening can change which networks it hears.
+- **Networks it hears use the same logging rules as ordinary scans**, including configured filters and a usable GPS fix. A network also found by a normal scan updates the same active tracked record; the long-drive visit rules still apply. Switching an adapter to listening can change which networks it hears.
 - **Flock cameras from their probes.** Flock cameras send short "probe requests" as they hop between channels, even when they show no network of their own. A normal scan cannot hear these. A probe from a Flock address with the Flock fingerprint is medium evidence and alerts. Without the fingerprint it is a weak hint, unless the same sender is heard on two channels far apart (such as 1 and 6) within 3 seconds, as Flock cameras do when they hop. Then it alerts too.
 - **Cameras, doorbells, body cameras and drones that are Wi-Fi clients.** Many of them never show a network of their own: they join one, so a normal scan never hears them. Deep scan looks up the sender of every probe request and both ends of every data frame in the same maker prefixes a normal scan uses, and passes a match on by its address alone, at most every 2 seconds for each device. Random and locally administered addresses are never looked up.
 - **Pwnagotchis.** A Pwnagotchi's beacon carries its name and is a strong signature.

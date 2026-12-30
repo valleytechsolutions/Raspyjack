@@ -6,11 +6,11 @@ An installed official 1.5.16 release and this bundle have the same version, so n
 
 | Source | Commit |
 | --- | --- |
-| Quartermaster 1.5.16 | [a11e9f3](https://github.com/valleytechsolutions/Quartermaster/tree/a11e9f3c31ddde19f982a4785175a43b31f16f92) |
+| Quartermaster 1.5.16 | [c65f9ad](https://github.com/valleytechsolutions/Quartermaster/tree/c65f9adb845623b8a903fcfee475b25e53612c4a) |
 
-Upstream source tree: `049d0bafbd45efa314d90cf6790a6ac98c4ae16a`.
+Upstream source tree: `91e3fd4b17b4a19ffe9d09af0ccae95aa4008341`.
 
-The bundle includes the application, node firmware/source, package builder, packaging files, guides and sample screenshots. Existing wardrive, Recon, standalone Fox hunt, radios, uploads and saved settings remain available. [CardputerZero release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.16) · [DIY release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.16) · [Upstream changelog](https://github.com/valleytechsolutions/Quartermaster/blob/a11e9f3c31ddde19f982a4785175a43b31f16f92/CHANGELOG.md)
+The bundle includes the application, node firmware/source, package builder, packaging files, guides and sample screenshots. Existing wardrive, Recon, standalone Fox hunt, radios, uploads and saved settings remain available. [CardputerZero release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.16) · [DIY release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.16) · [Upstream changelog](https://github.com/valleytechsolutions/Quartermaster/blob/c65f9adb845623b8a903fcfee475b25e53612c4a/CHANGELOG.md)
 
 ## Build the packages
 
@@ -19,7 +19,7 @@ On Debian, run either command from the RaspyJack repository. Each prints its out
     bash scripts/install_quartermaster.sh --target pi --build-only /tmp/quartermaster-build
     bash scripts/install_quartermaster.sh --target cardputer --build-only /tmp/quartermaster-build
 
-The vendor snapshot contains the package sources and Scout compiled-profile/equivalence checks. Use the [full pinned upstream checkout](https://github.com/valleytechsolutions/Quartermaster/tree/a11e9f3c31ddde19f982a4785175a43b31f16f92) for the complete Python test suite, browser flasher generator and other developer tools referenced by upstream guides; those are not all vendored here.
+The vendor snapshot contains the package sources and Scout compiled-profile/equivalence checks. Use the [full pinned upstream checkout](https://github.com/valleytechsolutions/Quartermaster/tree/c65f9adb845623b8a903fcfee475b25e53612c4a) for the complete Python test suite, browser flasher generator and other developer tools referenced by upstream guides; those are not all vendored here.
 
 ## Platform scope and acceptance
 
@@ -38,6 +38,8 @@ The 1.5.16 bundle includes the core language catalog and font notices. All non-E
 ## Integration validation
 
 The 1.5.16 integration passed **73 tests with no skips** in the isolated Linux validation environment: 55 launcher, Waveshare and installer checks, 12 Scout helper checks and 6 shared input-return checks. Both Waveshare sizes and flip settings exercised the extracted Pi package renderer with injected peripherals. These checks do not establish physical display, Scout, GPS, radio reception, speaker or remote-service acceptance.
+
+The final follow-up changes only the store description and two guide sentences. The 73-test integration result above applies to byte-identical runtime, launcher, installer and test code; those tests were not rerun for text-only changes. Both package comparisons below were repeated against the final pinned source.
 
 Both package targets matched independent builds of the pinned upstream source in installed bytes, file types, permissions, owners, links and control files. CardputerZero: 508 filesystem and 4 control members. Pi: 376 filesystem and 5 control members. All 691 imported source blobs and modes match the pinned commit. Archive compression and timestamps were excluded. [Waveshare setup and repair](../../docs/quartermaster-waveshare.md).
 

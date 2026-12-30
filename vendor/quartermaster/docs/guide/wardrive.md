@@ -172,7 +172,7 @@ Open a wardrive log and press **R**. Quartermaster reads the log once and shows 
 
 The grade is the average of what each network's security is worth: an open network 0, WEP 5, WPA 25, WPA2 70, WPA2/WPA3 88 and WPA3 or Enterprise 100. A network with WPS on loses 10, and one that offers only TKIP loses 15. The grade and the counts match the Analyze page of Quartermaster Desktop.
 
-Each device counts once, however often it was heard. The distance and the speeds come from the GPS positions in the log. A jump of the GPS and the time you stood still are left out, so a stop of a minute or more is not moving time, and the top speed is taken over stretches of 5 seconds. Desktop counts a long stop as moving time, so its average speed can be lower for the same log.
+Within this saved-log report, each device counts once, however often it was heard. This report deduplicates the saved file; the live counter follows the separate long-drive visit rules. The distance and the speeds come from the GPS positions in the log. A jump of the GPS and the time you stood still are left out, so a stop of a minute or more is not moving time, and the top speed is taken over stretches of 5 seconds. Desktop counts a long stop as moving time, so its average speed can be lower for the same log.
 
 The report is read only while no wardrive and no Recon runs, so that it never slows a scan. During one, it says "The scan comes first". The log that is being written has no report yet: it says "Still recording". Aircraft and mesh files have no report.
 
