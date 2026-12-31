@@ -1,6 +1,6 @@
 # Build a DIY Quartermaster
 
-This guide covers Quartermaster 1.5.16 for Waveshare DIY Raspberry Pi handhelds. The update adds bounded recording and alert memory, storage-pressure handling, USB startup diagnostics, experimental ADSBee USB reception and an upload destination picker. Controlled USB radios and supported nodes share eligible bands across the three [Channel priority choices](guide/channel-priority.md), while internal Wi-Fi scans independently. Saved settings and Monitor selection are preserved. Physical radio, display and long-drive acceptance remains separate from automated tests.
+This guide covers Quartermaster 1.5.17 for Waveshare DIY Raspberry Pi handhelds. The update adds compact recording metadata, Bluetooth replay protection, [FM/AM receiver selection](guide/listen-receivers.md), SDR tuning-failure handling, an included [RTL-SDR Blog V4L driver](guide/rtl-host-tools.md), stale USB reply rejection and [confirmed in-app package updates](guide/install.md). Diagnostics distinguishes missing, disabled and unreported 6 GHz capability and includes a cached software inventory. Controlled USB radios and supported nodes share eligible bands across the three [Channel priority choices](guide/channel-priority.md), while internal Wi-Fi scans independently. Saved settings and Monitor selection are preserved. Check release assets before downloading images; physical radio, display and long-drive acceptance remains separate from automated tests.
 
 The [LG290P USB GPS guide](guide/lg290p.md) covers ordinary GNSS reception and external RTK corrections. The header-USB LoRa guard is specific to CardputerZero; the separate DIY AIO path keeps its existing behavior. Short CardputerZero receiver checks do not establish physical acceptance on either Waveshare DIY profile.
 
@@ -65,19 +65,19 @@ The optional HG board profile is experimental; physical hardware acceptance is p
 
 After both image builds and first-boot checks pass, a Raspberry Pi release offers two ready SD card images, one for each HAT. They boot straight into Quartermaster. You do not need to type any commands for flashing and first boot.
 
-**Check the [Pi release notes and Assets](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.16) before downloading an image or its Imager manifest.** The application package can be available while images are still pending. In that case, use the last published image pair identified in the release notes, then install the current app package using **Updating** under [Good to know](#good-to-know). The version and filenames below describe this guide's image release; use them only once those assets have been published. An app update does not replace the operating system, kernel or firmware on the card.
+**Check the [Pi release notes and Assets](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.17) before downloading an image or its Imager manifest.** The application package can be available while images are still pending. In that case, use the last published image pair identified in the release notes, then install the current app package using **Updating** under [Good to know](#good-to-know). The version and filenames below describe this guide's image release; use them only once those assets have been published. An app update does not replace the operating system, kernel or firmware on the card.
 
 1. Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/) on your computer. Use the newest version.
-2. Download [quartermaster.rpi-imager-manifest](https://github.com/valleytechsolutions/Quartermaster/releases/download/pi-v1.5.16/quartermaster.rpi-imager-manifest) and open it. It is a small file that tells Imager where the two images are. Imager starts with the Quartermaster images in its list.
+2. Download [quartermaster.rpi-imager-manifest](https://github.com/valleytechsolutions/Quartermaster/releases/download/pi-v1.5.17/quartermaster.rpi-imager-manifest) and open it. It is a small file that tells Imager where the two images are. Imager starts with the Quartermaster images in its list.
 
    If opening the file does not start Imager, open Imager yourself. Click **App Options**, then **Edit** beside **Content Repository**. Choose **Use custom file**, pick the file you downloaded and click **Apply & Restart**.
 3. Choose your Pi model and click **Next**.
-4. Click **Quartermaster 1.5.16**, choose the image for your HAT and click **Next**. Imager downloads the image for you.
+4. Click **Quartermaster 1.5.17**, choose the image for your HAT and click **Next**. Imager downloads the image for you.
 
 | Your HAT | Image to choose |
 | --- | --- |
-| 1.44inch HAT (128×128) | Quartermaster 1.5.16 for the Waveshare 1.44inch LCD HAT (128×128) |
-| 1.3inch HAT (240×240) | Quartermaster 1.5.16 for the Waveshare 1.3inch LCD HAT (240×240) |
+| 1.44inch HAT (128×128) | Quartermaster 1.5.17 for the Waveshare 1.44inch LCD HAT (128×128) |
+| 1.3inch HAT (240×240) | Quartermaster 1.5.17 for the Waveshare 1.3inch LCD HAT (240×240) |
 
 5. Choose your microSD card and click **Next**. Use one of 8 GB or more.
 6. Imager shows its set-up pages one after another. Go through them with **Next**. You can leave a page empty, except **Localisation**: there **Next** works only after you choose a city. We recommend filling in two pages.
@@ -119,11 +119,11 @@ The real folders are in `/var/lib/quartermaster/quartermaster/`. Any user in the
 ### Good to know
 
 - **Wrong HAT?** Put the card in your computer. Windows may then show another drive from the card and offer to format it. Click **Cancel**, because formatting it erases Quartermaster. Then open the drive called **bootfs**, and open `quartermaster.txt` in a text editor. Change the last line to `display=st7735-128` for the 1.44inch HAT or `display=st7789-240` for the 1.3inch HAT. Save it, then put the card back in the Pi.
-- **Wi-Fi country.** Wi-Fi and Bluetooth are enabled from the first start. The image does not choose a country for you. An unset country can leave some channels unavailable; a self-managed radio may apply its own regulatory domain. Set the actual country on Imager's **Localisation** page in step 6, or log in and run `sudo raspi-config nonint do_wifi_country US` with your own two-letter country code in place of `US`. The Pi reminds you at each login until a country is set. Then check **Settings > Diagnostics > Wi-Fi availability** to see which channels Linux enables for each radio. Setting the country does not guarantee reception.
+- **Wi-Fi country.** Wi-Fi and Bluetooth are enabled from the first start. The image does not choose a country for you. An unset country can leave some channels unavailable; a self-managed radio may apply its own regulatory domain. Set the actual country on Imager's **Localisation** page in step 6, or log in and run `sudo raspi-config nonint do_wifi_country US` with your own two-letter country code in place of `US`. On a card flashed with the 1.5.17 image or later, you can instead put the card in your computer, open `quartermaster.txt` on **bootfs** and type the code after `country=`. The Pi applies it at every start, so change it there later too. Left empty, it changes nothing. The Pi reminds you at each login until a country is set. Then check **Settings > Diagnostics > Wi-Fi availability** to see which channels Linux enables for each radio. Setting the country does not guarantee reception.
 - Quartermaster runs under its own built-in `_quartermaster` account, which has no password and cannot log in. It starts the same way whichever login user you have.
-- **Flashing an image file yourself.** Each [Pi release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.16) also has the two image files under **Assets**, each named after its HAT: `quartermaster-pi-1.5.16-waveshare-1.44inch-lcd-hat.img.xz` and `quartermaster-pi-1.5.16-waveshare-1.3inch-lcd-hat.img.xz`. Write one with **Use custom** in Imager or with balenaEtcher. Neither needs the file unpacked. Some other tools, such as Win32 Disk Imager, need it unpacked first. Raspberry Pi Imager 2 shows no set-up pages for a file chosen this way, so the card starts with the default login and without your Wi-Fi network or country. Set the country as shown above, and join a network from the Pi with `sudo nmtui`, as **The Pi never shows up on the network** under [Troubleshooting](#troubleshooting) shows.
+- **Flashing an image file yourself.** Each [Pi release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.17) also has the two image files under **Assets**, each named after its HAT: `quartermaster-pi-1.5.17-waveshare-1.44inch-lcd-hat.img.xz` and `quartermaster-pi-1.5.17-waveshare-1.3inch-lcd-hat.img.xz`. Write one with **Use custom** in Imager or with balenaEtcher. Neither needs the file unpacked. Some other tools, such as Win32 Disk Imager, need it unpacked first. Raspberry Pi Imager 2 shows no set-up pages for a file chosen this way, so the card starts with the default login and without your Wi-Fi network or country. Set the country as shown above, and join a network from the Pi with `sudo nmtui`, as **The Pi never shows up on the network** under [Troubleshooting](#troubleshooting) shows.
 - The images work on the Zero W, Zero 2 W, 3B, 3B+ and 4B. The images of the newest Pi release are rebuilt every month with the latest Raspberry Pi OS updates.
-- **Updating.** To update only Quartermaster, log in and run the commands of step 3 under [Assemble and install manually](#assemble-and-install-manually) on the Pi, then restart the Pi with `sudo reboot`. Skip steps 4 and 5 there, because the image has already done them. Step 3 fetches the version this guide is for, and the guide of each Pi release has the commands for its own version. The package does not change what the image set up. So on a card that was flashed with an image older than 1.2.9, your login can still read only `~/quartermaster/logs` after the update. To read `~/quartermaster/recon` and `~/quartermaster/aircraft` too, flash the newest image. On a card flashed with an image older than 1.5.0, your login cannot read `~/quartermaster/listen`, and the newest image opens it too.
+- **Updating.** New installed versions offer a confirmed stable app update through **Settings > Check for updates**; see [Updates](#how-the-diy-version-differs-from-the-cardputerzero). For older check-only versions, or for a manual update, log in and run the commands of step 3 under [Assemble and install manually](#assemble-and-install-manually) on the Pi, then restart the Pi with `sudo reboot`. Skip steps 4 and 5 there, because the image has already done them. Step 3 fetches the version this guide is for, and the guide of each Pi release has the commands for its own version. The package does not change what the image set up. So on a card that was flashed with an image older than 1.2.9, your login can still read only `~/quartermaster/logs` after the update. To read `~/quartermaster/recon` and `~/quartermaster/aircraft` too, flash the newest image. On a card flashed with an image older than 1.5.0, your login cannot read `~/quartermaster/listen`, and the newest image opens it too.
 - **Flashing the newest image.** Flashing erases the card. Before you flash, copy all four folders, `logs`, `recon`, `aircraft` and `listen`, to your computer, as [Log in](#log-in) shows. On a card that was flashed with an image older than 1.2.9, your login cannot read `recon` and `aircraft` yet, and on one older than 1.5.0 it cannot read `listen`. So log in first and type `sudo chmod -R g+rX ~/quartermaster/recon ~/quartermaster/aircraft ~/quartermaster/listen` on the Pi. If the Pi says that one of them does not exist, there is nothing in it to copy. Your settings and upload keys are erased too, so set them again after flashing. After flashing, the Pi has new SSH keys and your computer may refuse to connect. Type `ssh-keygen -R quartermaster.local` on your computer once, then connect again. If you connect with another name or with the Pi's address, type that in place of `quartermaster.local`, for example `ssh-keygen -R 192.168.1.23`.
 - To start faster, the image does not check for system updates in the background. Run `sudo apt update && sudo apt full-upgrade` when you want them.
 - The first start grows the card's file system to the full size of the card. You do not need to do anything.
@@ -135,18 +135,18 @@ Use the steps below instead if you want to install Quartermaster on a card you a
 
 1. With the Pi powered off, align pin 1 and seat the HAT on the GPIO header. Plug in the GPS. On a Zero use the micro-USB port marked **USB** for data and **PWR IN** for power.
 2. For a new build, write Raspberry Pi OS Lite (Trixie) to the microSD. Zero 2 W, 3B, 3B+ and 4B can use 32-bit or 64-bit. The original Zero W needs 32-bit. RaspyJack's DIY guide uses the 32-bit edition. In Raspberry Pi Imager, set a username, a network and SSH. If your existing build runs Raspberry Pi OS Bookworm with the standard Raspberry Pi repositories, you can install on that card starting at step 3.
-3. Boot the Pi and log in over SSH with the user you set in Imager, as [Log in](#log-in) shows. Then run these commands on the Pi. The first one makes a folder for this version and moves into it. The others download the installer and its checksum from the release [Quartermaster 1.5.16 DIY for Raspberry Pi](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.16) into that folder and install it. Each version gets its own folder, so the files of an older version are never checked or installed by mistake.
+3. Boot the Pi and log in over SSH with the user you set in Imager, as [Log in](#log-in) shows. Then run these commands on the Pi. The first one makes a folder for this version and moves into it. The others download the installer and its checksum from the release [Quartermaster 1.5.17 DIY for Raspberry Pi](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.17) into that folder and install it. Each version gets its own folder, so the files of an older version are never checked or installed by mistake.
 
 ```sh
-mkdir -p ~/quartermaster-pi-1.5.16 && cd ~/quartermaster-pi-1.5.16
-release=https://github.com/valleytechsolutions/Quartermaster/releases/download/pi-v1.5.16
-wget "$release/quartermaster-pi_1.5.16_all.deb" "$release/SHA256SUMS"
+mkdir -p ~/quartermaster-pi-1.5.17 && cd ~/quartermaster-pi-1.5.17
+release=https://github.com/valleytechsolutions/Quartermaster/releases/download/pi-v1.5.17
+wget "$release/quartermaster-pi_1.5.17_all.deb" "$release/SHA256SUMS"
 sudo apt update
 sudo raspi-config nonint do_spi 0
-sha256sum --check SHA256SUMS && sudo apt install ./quartermaster-pi_1.5.16_all.deb
+sha256sum --check SHA256SUMS && sudo apt install ./quartermaster-pi_1.5.17_all.deb
 ```
 
-Check that the checksum command reports `OK` before installing. To build the same version from source, check out `pi-v1.5.16` and run `python3 tools/build_deb.py --target pi` on Raspberry Pi OS or Debian Trixie. The Pi package is written to `build/`. Use that path for the install command.
+Check that the checksum command reports `OK` before installing. To build the same version from source, check out `pi-v1.5.17` and run `python3 tools/build_deb.py --target pi` on Raspberry Pi OS or Debian Trixie. The Pi package is written to `build/`. Use that path for the install command.
 
 4. The installed display setting is for the 1.44inch HAT. For the **1.3inch HAT**, choose its setting before you restart.
 
@@ -338,11 +338,11 @@ These pictures show the main DIY screens on both HATs. The 1.44inch HAT is on th
 | --- | --- |
 | <img src="screens/diy/128/recon.png" width="256" alt="Recon on the 1.44inch HAT in the CardputerZero layout: four flagged devices, a Flock camera, an Axon body camera, a Ring camera and an AirTag"> | <img src="screens/diy/240/recon.png" width="240" alt="Recon on the 1.3inch HAT in the CardputerZero layout: four flagged devices, a Flock camera, an Axon body camera, a Ring camera and an AirTag"> |
 
-**About.** The preview below shows version 1.5.16 and **Raspberry Pi DIY**, which tells you that this is the DIY version. On a CardputerZero, this screen says "for the CardputerZero" instead. The screenshots below are rendered examples; physical display and long-drive hardware acceptance remain separate from the package and image checks. **K3** offers **Tips**, with a few tips on the controls, wardrives, uploads, Stats and Recon. About is the last setting: open **Settings**, move the joystick up once to go round to it, and press **OK**.
+**About.** The preview below shows version 1.5.17 and **Raspberry Pi DIY**, which tells you that this is the DIY version. On a CardputerZero, this screen says "for the CardputerZero" instead. The screenshots below are rendered examples; physical display and long-drive hardware acceptance remain separate from the package and image checks. **K3** offers **Tips**, with a few tips on the controls, wardrives, uploads, Stats and Recon. About is the last setting: open **Settings**, move the joystick up once to go round to it, and press **OK**.
 
 | Waveshare 1.44inch LCD HAT | Waveshare 1.3inch LCD HAT |
 | --- | --- |
-| <img src="screens/diy/128/about.png" width="256" alt="The About screen on the 1.44inch HAT: Quartermaster 1.5.16, Raspberry Pi DIY, Valleytech Solutions and GPL-3.0"> | <img src="screens/diy/240/about.png" width="240" alt="The About screen on the 1.3inch HAT: Quartermaster 1.5.16, Raspberry Pi DIY, Valleytech Solutions and GPL-3.0"> |
+| <img src="screens/diy/128/about.png" width="256" alt="The About screen on the 1.44inch HAT: Quartermaster 1.5.17, Raspberry Pi DIY, Valleytech Solutions and GPL-3.0"> | <img src="screens/diy/240/about.png" width="240" alt="The About screen on the 1.3inch HAT: Quartermaster 1.5.17, Raspberry Pi DIY, Valleytech Solutions and GPL-3.0"> |
 
 ## Using Quartermaster on the HAT
 
@@ -452,7 +452,7 @@ Some settings that are good to know on a Pi:
 - **Start wardrive on launch** makes Quartermaster start a wardrive by itself each time the Pi starts.
 - **Country** sets the Wi-Fi channels that nodes use and that Deep scan listens on. It does not change the Pi's own Wi-Fi country. See **Wi-Fi country** under [Good to know](#good-to-know).
 - **Theme** changes the colors of every screen: **Dark**, **Light**, **BWM** or **WDGWars**. See [Themes](guide/settings.md#themes) in the user guide.
-- **Check for updates**, near the end, asks GitHub for a newer Pi release. **OK** checks again. Nothing is downloaded.
+- **Check for updates**, near the end, asks GitHub for a newer stable Pi release. A verified package offers **OK Install**, followed by confirmation; otherwise **OK** checks again. See [installation checks and refusals](guide/install.md#install-after-confirmation).
 - **Keys** is the setting before **About**. **OK** opens your upload keys. From the first setting, two steps up go to it.
 - **About** is the last setting. **OK** opens it. From the first setting, one step up goes straight to it.
 - The lists, such as **Ignored networks**, **Alert me about** and **My alerts**, show the CardputerZero layout. Their letter keys are in the **K3** list.
@@ -462,6 +462,12 @@ Some settings that are good to know on a Pi:
 ### The aircraft viewer
 
 The aircraft viewer is new in 1.2.9. With an RTL-SDR stick, it shows the aircraft around you.
+
+The package includes the [driver for the RTL-SDR Blog V4L](guide/rtl-host-tools.md) and
+uses it when a V4L is plugged in. The original Zero W cannot run it and keeps the tools
+from Raspberry Pi OS. For a V4 whose image lacks a compatible driver, the same guide
+has an optional build for Quartermaster only. Listen reports
+rejected frequency or sample-rate settings instead of treating them as reception.
 
 1. Plug the stick into the Pi. On a Zero, plug it into the OTG hub.
 2. Open **Hardware** and move to the card **Radio for aircraft (RTL-SDR)**. When the stick is ready, the card shows **K3: Aircraft**. When it cannot listen, the card says why.
@@ -541,8 +547,8 @@ Both versions are Quartermaster, made from the same code, with the same screens 
 | Device | The M5Stack CardputerZero, with its 320×170 screen and its keyboard | A Raspberry Pi Zero W or WH, Zero 2 W or WH, 3B, 3B+ or 4B, with a Waveshare 1.44inch LCD HAT (128×128) or a Waveshare 1.3inch LCD HAT (240×240) |
 | Controls | The keys of the Cardputer | The joystick, **K1**, **K2** and **K3**, or a USB keyboard |
 | How to install | From the CardputerZero AppStore (share code **WARD**), or with the one command in the [README](../README.md) | With a ready SD card image for your HAT, or with the Pi package on Raspberry Pi OS |
-| Package | `quartermaster`, downloaded as `quartermaster.deb` | `quartermaster-pi`, downloaded as `quartermaster-pi_1.5.16_all.deb` |
-| Releases on GitHub | Their tags start with `v`. The newest one has GitHub's **Latest** badge. | Their tags start with `pi-v`, such as [pi-v1.5.16](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.16), and their names end in "for Raspberry Pi". They never have the **Latest** badge. A new Pi release is marked **Pre-release** until it has been tested. |
+| Package | `quartermaster`, downloaded as `quartermaster.deb` | `quartermaster-pi`, downloaded as `quartermaster-pi_1.5.17_all.deb` |
+| Releases on GitHub | Their tags start with `v`. The newest one has GitHub's **Latest** badge. | Their tags start with `pi-v`, such as [pi-v1.5.17](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.17), and their names end in "for Raspberry Pi". They never have the **Latest** badge. A new Pi release is marked **Pre-release** until it has been tested. |
 | Updates | From the AppStore | From the newest Pi release: its package or its image |
 | GPS | A USB GPS, the Cap LoRa-1262, a Grove GPS or gpsd | A USB GPS or gpsd |
 | LoRa mesh and LoRaWAN | With the Cap LoRa-1262 | None |
@@ -559,7 +565,7 @@ The two packages cannot be installed together.
 
 **Battery.** A Pi has no battery of its own. The battery level shows at the top of the screen only when the Pi's power supply reports a battery to Linux. In that case, after 15 seconds at 5 % or less off the charger, Quartermaster saves a running wardrive and keeps recording, saving again every few seconds. At 3 % it saves and closes. Without a gauge there are no battery warnings, so use a power supply or a USB battery that gives enough current for the Pi and everything plugged into it.
 
-**Updates.** There is no AppStore on a Pi. **Settings > Check for updates** asks GitHub for the newest Pi release, and says when there is a newer one. Nothing is downloaded. To update, install the `quartermaster-pi` package of the newest Pi release, or flash its newest image. **Updating** and **Flashing the newest image** under [Good to know](#good-to-know) show both ways, and what to copy before you flash. The Pi releases are on the [releases page](https://github.com/valleytechsolutions/Quartermaster/releases). Never run the one command of the README on a Pi, because it always fetches the CardputerZero package from the release with the **Latest** badge.
+**Updates.** There is no AppStore on a Pi. **Settings > Check for updates** offers **Install** when a newer stable Pi package and its SHA256 digest are verified. It asks for confirmation, closes the app's connections, preserves the HAT and saved settings, then reopens the configured app. The Pi package lets the accounts that run the app, the image's service account and the login users in the `quartermaster-radio` group, run only this fixed updater command without a password. This covers hand-installed cards and RaspyJack too. If power fails during installation, the Pi finishes the same verified package at its next start. Missing dependencies, active recording or node work, and uncertain earlier installations are refused. Read [the update flow and recovery messages](guide/install.md#install-after-confirmation) before retrying a failed installation. Older app versions only check. The manual `quartermaster-pi` package route remains available. Before replacing an image, read **Flashing the newest image** under [Good to know](#good-to-know), including what to copy before flashing. Never run the CardputerZero one-command installer on a Pi.
 
 **Where the files are.** After a manual install, Quartermaster runs under your own login, and its files are in your home folder, as on the CardputerZero. A ready image runs it under its own account, `_quartermaster`, so its files are here:
 

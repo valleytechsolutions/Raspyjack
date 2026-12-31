@@ -1,4 +1,4 @@
-# ADSBee 1090U USB reception (experimental)
+# ADSBee 1090U USB reception
 
 [Back to Aircraft and LoRa](aircraft-and-lora.md)
 
@@ -18,7 +18,7 @@ not change Wi-Fi sharing, Bluetooth, GPS selection or Monitor On/Off settings.
 
 1. Connect the receiver's USB console to a USB host port with a data cable.
    Keep the normal GPS connected. Aircraft coordinates are not host GPS coordinates.
-2. Choose **Settings > Aircraft source > ADSBee USB (experimental)**.
+2. Choose **Settings > Aircraft source > ADSBee USB**.
 3. Choose the connected serial in **ADSBee receiver**. **Only connected ADSBee**
    works only with exactly one identified receiver. Missing or duplicate
    serials are rejected rather than guessed.
@@ -86,6 +86,9 @@ a second serial connection. Standalone captures save tracks and display
 **Save track**. No raw Mode S or AVR frames are synthesized from decoded data.
 
 ## Acceptance
+
+ADSBee 1090U USB reception is a supported feature. The separate ESP-NOW aircraft
+relay remains an experimental integration with its own acceptance requirements.
 
 A short CardputerZero check with an ADSBee USB receiver, one ALFA Wi-Fi adapter and
 an LC29H GPS received aircraft, saved a complete aircraft file and Wi-Fi/Bluetooth

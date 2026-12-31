@@ -362,6 +362,8 @@ controller or driver failure. A diagnostic capture is still needed to attribute 
 
 **The built-in Wi-Fi** of a Zero W, Zero 2 W or 3B covers 2.4 GHz. A 3B+ or 4B also covers 5 GHz. None of them covers 6 GHz. For 6 GHz, add an MT7921AU or MT7925U adapter, and set the Pi's own Wi-Fi country. See [Getting the most networks](more-networks.md#on-a-diy-raspberry-pi).
 
+**Tri-band adapters.** The DIY image's 6.18 kernels have the MT7921AU and MT7925U drivers, and the image has their firmware. They have no USB driver for RTL8852CU / RTL8832CU or RTL8922AU adapters, so those do not start at all. See [Which chips work](#which-chips-work).
+
 **Firmware and driver discs.** The Pi package brings the same firmware packages and the same **usb-modeswitch** as the CardputerZero package. When an adapter needs **firmware-misc-nonfree** and the Pi does not have it, the Hardware screen names it. Install it as shown above.
 
 **On a Zero,** there is only one USB port for data, so the adapters go on an OTG hub. See [Power and USB hubs](power.md#on-a-diy-raspberry-pi).

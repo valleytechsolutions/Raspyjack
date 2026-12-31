@@ -349,8 +349,9 @@ class QuartermasterTests(unittest.TestCase):
                                       ("1.5.14+scanalert2+bluetooth1", target),
                                       ("1.5.15~rc1", target), ("1.5.15", target),
                                       ("1.5.15-1", target), ("1.5.16~rc3", target),
-                                      ("1.5.16~rc8", target), ("1.5.16", None),
-                                      ("1.5.16-1", None), ("1.5.17", None),
+                                      ("1.5.16~rc8", target), ("1.5.16", target),
+                                      ("1.5.16-1", target), ("1.5.17~rc5", target),
+                                      ("1.5.17", None), ("1.5.17-1", None), ("1.5.18", None),
                                       ("2.0", None), (None, None)):
                 def run(args, **kwargs):
                     if args[0] == "/usr/bin/dpkg-query":
@@ -368,8 +369,8 @@ class QuartermasterTests(unittest.TestCase):
             from quartermaster.online.updates_check import newer
 
             self.assertEqual(__version__, build)
-            self.assertEqual(build, "1.5.16")
-            order = ["1.4.23", "1.5.1", "1.5.2", "1.5.2-1", "1.5.3", "1.5.4", "1.5.5", "1.5.6", "1.5.7", "1.5.8", "1.5.9", "1.5.10", "1.5.11", "1.5.12", "1.5.13", "1.5.14", "1.5.15", build, "1.5.17"]
+            self.assertEqual(build, "1.5.17")
+            order = ["1.4.23", "1.5.1", "1.5.2", "1.5.2-1", "1.5.3", "1.5.4", "1.5.5", "1.5.6", "1.5.7", "1.5.8", "1.5.9", "1.5.10", "1.5.11", "1.5.12", "1.5.13", "1.5.14", "1.5.15", "1.5.16", build, "1.5.18"]
             self.assertTrue(all(newer(right, left) for left, right in zip(order, order[1:])))
             self.assertTrue(newer(build, "1.5.12~rc7"))
             self.assertTrue(newer(build, "1.5.13~rc2"))
@@ -377,6 +378,7 @@ class QuartermasterTests(unittest.TestCase):
             self.assertTrue(newer(build, "1.5.15~rc1"))
             self.assertTrue(newer(build, "1.5.16~rc3"))
             self.assertTrue(newer(build, "1.5.16~rc8"))
+            self.assertTrue(newer(build, "1.5.17~rc5"))
             self.assertFalse(newer("1.5.12~rc7", "1.5.11"))
             self.assertFalse(newer(build, build))
 
@@ -421,6 +423,16 @@ class QuartermasterTests(unittest.TestCase):
                 patch.object(launcher.subprocess, "run") as run:
             launcher.check_install_handoff()
         run.assert_not_called()
+
+    def test_protected_state_receipt_alone_still_checks_before_launch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            receipt = Path(folder) / "pending.json"
+            receipt.with_name("transaction.json").write_text("opaque protected-state receipt")
+            with patch.object(launcher, "INSTALL_RECEIPT", receipt), \
+                    patch.object(launcher.subprocess, "run", return_value=SimpleNamespace(returncode=74)) as run, \
+                    self.assertRaisesRegex(launcher.LaunchError, "Setup check failed"):
+                launcher.check_install_handoff()
+            self.assertEqual(run.call_args.args[0][-1], "check")
 
     def test_ambiguous_or_root_account_is_never_used(self):
         def user(name, uid):

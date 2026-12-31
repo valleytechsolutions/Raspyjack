@@ -309,12 +309,14 @@ class WaveshareTests(unittest.TestCase):
 
                     # Every mutating installer command is replaced before execution.
                     # Version comparisons still use Debian's real dpkg implementation.
-                    builder = tool("python", 'case "$2" in *quartermaster_install_guard.py) '
-                                   f'case "$3" in before|check) exit {before};; after) exit {after};; esac;; esac\n'
-                                   'for out; do :; done\ntouch "$out/package.deb"\nprintf "%s\\n" "$out/package.deb"\n')
                     deb = tool("dpkg-deb", f'case "$3" in Package) echo {package};; Version) echo 1.5.7;; *) exit 99;; esac\n')
                     apt = tool("apt-get", f'printf "%s\\n" "$*" > "{root / "apt-call"}"\n'
                                f'touch "{app}"\nchmod 0755 "{app}"\n')
+                    builder = tool("python", 'case "$2" in *quartermaster_install_guard.py) '
+                                   f'case "$3" in check) exit {before};; '
+                                   f'install) [ {before} = 0 ] || exit {before}; '
+                                   f'"{apt}" --no-remove --reinstall install "$4"; exit {after};; esac;; esac\n'
+                                   'for out; do :; done\ntouch "$out/package.deb"\nprintf "%s\\n" "$out/package.deb"\n')
                     tool("id", "echo 0\n")
                     tool("dpkg-query", f'case "$*" in *Version*) echo {version};; '
                          f'*" {package}") echo installed;; *) echo {"installed" if other else "not-installed"};; esac\n')

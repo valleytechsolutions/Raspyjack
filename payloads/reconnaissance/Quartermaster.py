@@ -220,12 +220,17 @@ def setup_result(code):
 
 
 def check_install_handoff():
-    try:
-        INSTALL_RECEIPT.lstat()
-    except FileNotFoundError:
+    pending = False
+    for path in (INSTALL_RECEIPT, INSTALL_RECEIPT.with_name("transaction.json")):
+        try:
+            path.lstat()
+            pending = True
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            raise LaunchError("Cannot check update.\nKeep Quartermaster closed.\nSee setup guide.") from error
+    if not pending:
         return
-    except OSError as error:
-        raise LaunchError("Cannot check update.\nKeep Quartermaster closed.\nSee setup guide.") from error
     try:
         result = subprocess.run(["/usr/bin/python3", "-I", str(INSTALLER.with_name("quartermaster_install_guard.py")),
                                  "check"], stdin=subprocess.DEVNULL, capture_output=True, timeout=5)

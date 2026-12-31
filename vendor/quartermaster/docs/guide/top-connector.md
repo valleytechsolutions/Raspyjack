@@ -7,6 +7,17 @@ not nested inside the Scout node. **Settings > Scout Cap** and the saved Scout
 entry provide **GPIO link** with **R: Check GPIO**, plus that node's supported
 Role, Wi-Fi bands and Bluetooth controls.
 
+To exchange Scout and LoRa host profiles, use the separate [Switch cap](switch-cap.md)
+screen from either cap's check page. On a supported prepared host, it activates
+and remembers the fitted cap after the app closes, then reopens Quartermaster
+without another system reboot. After a normal reboot, the app opens its normal
+menu with the remembered cap shown in Hardware and header use paused. Open
+Switch cap to activate the fitted cap when needed, or continue normally with no
+cap and use independent USB services. Later app launches
+in the same boot keep the verified choice. A selected cap owns the header: conflicting USB, C5 Serial and top-board
+changes are refused with an explanation. Other accessory setups require their
+separate preparation; users without a selected cap retain the workflow below.
+
 Installing the app preserves the existing connector selection, GPS source,
 Monitor choice, adapter settings and node roles. Choosing a different connector
 route does not change the Wi-Fi channel-priority or dwell policy.
@@ -99,6 +110,20 @@ ESP32-C5 image or a firmware intended for another Cardputer model is not
 automatically interchangeable. Quartermaster checks the node protocol and
 Stamp identity before admitting this serial connection.
 
+These are two different sets of pin labels:
+
+| CardputerZero contact | Stamp-C5 contact | Purpose |
+| --- | --- | --- |
+| G14 / EXT12 | G6 | Host TX to Stamp RX |
+| G15 / EXT14 | G7 | Stamp TX to host RX |
+| GND / EXT4 | GND | Common ground |
+| 5VOUT / EXT6 | USB_5V / USB_IN | Stamp power input |
+
+The UART signals use 3.3 V logic. The last row is a power connection, not a
+signal connection; the Stamp's VBAT and 3V3 contacts are different supplies.
+This G6/G7 firmware support is already part of the native Stamp profile. It
+does not require copying the Cardputer ADV's UART pin numbers into the Zero.
+
 G14/G15 are also used by Cap/Grove GPS. C5 Serial cannot share that pair with
 another transmitter. An explicit UART GPS selection blocks C5 Serial rather
 than silently replacing the saved GPS preference. A USB GPS remains separate.
@@ -111,6 +136,10 @@ A modified direct-fit arrangement needs the exact populated contacts,
 orientation, power routing and matching firmware checked; Zero and ADV have
 different host mappings. This update does not qualify an arbitrary direct
 insertion or distribute a new direct-fit firmware profile.
+The [serial profile review](../design/stamp-c5-serial-profiles.md) records the
+manufacturer contact maps and why a selectively populated direct-fit Stamp
+can require a different C5-side UART mapping. Use the existing wired profile
+until that exact board arrangement has been qualified.
 
 After the Stamp is detected, add it under **Node > My nodes**. Choose:
 

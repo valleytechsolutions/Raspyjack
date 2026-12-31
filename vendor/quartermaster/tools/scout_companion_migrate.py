@@ -71,7 +71,11 @@ def tryboot_active(paths):
 
 
 def host(paths):
+    require(not lexists(paths.at('/var/lib/quartermaster/cap-preference/preference.json')),
+            'A remembered cap owns the startup baseline; use Switch cap to change it')
     """Validate the platform without assuming there is no owned trial."""
+    require(not lexists(paths.at('/var/lib/quartermaster/cap-profile-switch/receipt.json')),
+            'Cap profiles are managed by cap_profile_switch.py; use that owner first')
     trial.check_host(paths)
     setup.check_idle(paths)
     require(not list(paths.at("/dev").glob("ttyRFU*")), "Boot without the FLOW2 UART before migration")
@@ -333,6 +337,10 @@ def verify_boot(paths, *, confirmed=False):
 def approval_ready(paths):
     """Additional gate only for hosts that used this owner; independently prepared hosts remain supported."""
     paths = Paths(paths.root)
+    require(not lexists(paths.at('/var/lib/quartermaster/cap-preference/preference.json')),
+            'A remembered cap owns the startup baseline; use Switch cap to change it')
+    require(not lexists(paths.at('/var/lib/quartermaster/cap-profile-switch/receipt.json')),
+            'Cap profiles are managed by cap_profile_switch.py; use that owner first')
     if not lexists(paths.state):
         return None
     receipt, original = load(paths)

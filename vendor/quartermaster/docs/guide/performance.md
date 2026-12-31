@@ -255,6 +255,17 @@ come from program files, compressed swap and other processes. A short successful
 synthetic high-count run does not establish hours of smooth operation on every hardware setup.
 Keep a long-drive diagnostic capture when investigating intermittent paging or USB loss.
 
+The 1.5.17 candidate also packs retired journal-count metadata and shares repeated short
+capability strings within a fixed-size cache. Coordinates remain in the recorded observations;
+this changes only redundant in-memory bookkeeping. The live-record caps and journal rotation
+policy do not change.
+
+Bluetooth freshness now follows complete snapshots with compact fingerprints. Previously,
+a BlueZ cache larger than the 20,000-entry FIFO could make unchanged advertisements look new
+on every poll. The replacement preserves changed advertising data even at unchanged signal
+strength and keeps accepted state across failed or cancelled polls. BlueZ still creates its
+full snapshot, so this fix does not eliminate all Bluetooth allocation or polling cost.
+
 ## Grouped alert backlog
 
 Grouped Wi-Fi checks compare several observations from one sweep. Their memory budget includes

@@ -1,6 +1,6 @@
 # Quartermaster user guide
 
-This guide covers Quartermaster 1.5.16 on the M5Stack CardputerZero and the shared application features. The update adds bounded recording and alert memory, USB startup diagnostics, experimental [ADSBee USB reception](adsbee.md), an [upload destination picker](uploads.md), preventive header-USB protection during LoRa probing and [LG290P USB GPS guidance](lg290p.md). It retains automatic Bluetooth recovery, custom-alert handling and Scout Companion connection controls. [Controlled channel assignments](channel-priority.md) retain capability and selected-band limits while internal Wi-Fi continues scanning independently. Saved settings, Monitor selection, GPS and recording rules are preserved. See the [changelog](../../CHANGELOG.md) for validation and hardware limits.
+This guide covers Quartermaster 1.5.17 on the M5Stack CardputerZero and the shared application features. The update adds remembered [Scout/LoRa switching](switch-cap.md), confirmed [in-app updates](install.md), compact long-drive bookkeeping, Bluetooth replay protection, [FM/AM receiver selection](listen-receivers.md), SDR tuning-failure handling and stale USB reply rejection. It retains [ADSBee USB reception](adsbee.md), the [upload destination picker](uploads.md), GPS and automatic recovery. [Controlled channel assignments](channel-priority.md) respect capability and selected-band limits; internal Wi-Fi continues scanning independently. Saved settings and Monitor selection are preserved. See the [changelog](../../CHANGELOG.md) for behavior and physical acceptance limits.
 
 The visible [Top connector](top-connector.md) page separates connector routing from Scout connection checks. [Performance guidance](performance.md) explains memory bounds, storage-pressure reporting and grouped-alert overflow. Experimental receivers and DIY images retain their separate physical acceptance requirements.
 
@@ -26,6 +26,7 @@ A few words used everywhere in this guide:
 1. [Install and update](install.md)
 2. [First start and the GPS](first-start.md)
 3. [The wardrive screen and keys](wardrive.md)
+4. [New features, step by step](new-features.md)
 
 ## Everything else
 
@@ -56,11 +57,14 @@ A few words used everywhere in this guide:
 - [Biscuit node](biscuit.md): scan 6 GHz for a Biscuit, Biscuit Pro or Biscuit Ultra.
 - [JCMK node](jcmk.md): scan 6 GHz for an ESP32 Dual Band Wardriver in Core mode.
 - [Aircraft and LoRa mesh](aircraft-and-lora.md): ADS-B, Meshtastic, MeshCore and LoRaWAN.
+- [Optional RTL-SDR V4/V4L host tools](rtl-host-tools.md): matched tools and library, explicit selection and rollback without replacing system drivers.
+- [FM and AM listening](listen-receivers.md): receiver selection, airband and AM broadcast, HF limits and HackRF validation status.
 - [Uploads](uploads.md): WiGLE, WDGWars and Wardrift keys, and the phone setup page.
 - [Stats](stats.md): your own numbers and ranks on WiGLE, WDGWars and Wardrift.
 - [Files and logs](files.md): where everything is kept.
 - [Troubleshooting](troubleshooting.md): every Hardware screen message, and common problems.
 - [CardputerZero framebuffer startup on Kali](framebuffer-startup.md): the display buffer correction, diagnostic command and validation limits.
+- [Quartermaster in RaspyJack](raspyjack.md): install, update and open it from the RaspyJack menu.
 - [Build a DIY Quartermaster](../diy.md): a Raspberry Pi with a Waveshare joystick screen, the same parts as Raspyjack.
 - [License and credits](license.md)
 
@@ -73,8 +77,8 @@ Both versions are Quartermaster, made from the same code. They run on different 
 | Device | The M5Stack CardputerZero, with its 320×170 screen and its keyboard | A Raspberry Pi Zero W or WH, Zero 2 W or WH, 3B, 3B+ or 4B, with a Waveshare 1.44inch LCD HAT (128×128) or a Waveshare 1.3inch LCD HAT (240×240) |
 | Controls | The keys of the Cardputer | The joystick and the buttons **K1**, **K2** and **K3** on the HAT, or a USB keyboard |
 | How to install | From the CardputerZero AppStore (share code **WARD**), or with the one command in [Install and update](install.md) | With a ready SD card image for your HAT, or with the Pi package. See [Install and update](install.md#on-a-diy-raspberry-pi). |
-| Package | `quartermaster`, downloaded as `quartermaster.deb` | `quartermaster-pi`, downloaded as `quartermaster-pi_1.5.16_all.deb` |
-| Releases on GitHub | Stable tags start with `v`. The newest stable build has GitHub's **Latest** badge. Previews are marked **Pre-release**. | Their tags start with `pi-v`, such as [pi-v1.5.16](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.16), and their names end in "for Raspberry Pi". They never have the **Latest** badge. |
+| Package | `quartermaster`, downloaded as `quartermaster.deb` | `quartermaster-pi`, downloaded as `quartermaster-pi_1.5.17_all.deb` |
+| Releases on GitHub | Stable tags start with `v`. The newest stable build has GitHub's **Latest** badge. Previews are marked **Pre-release**. | Their tags start with `pi-v`, such as [pi-v1.5.17](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.17), and their names end in "for Raspberry Pi". They never have the **Latest** badge. |
 | Cap LoRa-1262 (Meshtastic, MeshCore and LoRaWAN) and a Grove GPS | Yes | No |
 | The **About** screen says | "for the CardputerZero" | "Raspberry Pi DIY" |
 

@@ -197,8 +197,13 @@ work, not constant reception on every channel.
 **Independent scans restored** means ownership cleanup has confirmed the fallback path can resume. It
 does not claim that sharing has resumed. Temporary failures can retry after confirmed restoration,
 fresh ordinary native status and a stable receiver inventory. Whole-plan retries are bounded to three
-attempts with 10-, 20- and 40-second backoff; individual radio failure budgets are retained. Invalid plans,
-uncertain cleanup and exhausted budgets remain visible. Stop blocks new recovery work immediately.
+attempts with 10-, 20- and 40-second backoff. Individual radio admission limits remain in force for the
+same kernel attachment. When Linux confirms a new PHY or interface index after reattachment, the
+returning radio can qualify for sharing again after cleanup and a fresh full sweep. Earlier attachments'
+aborted scans cannot permanently exclude that replacement. Band, driver, MAC or interface-name changes
+alone do not renew admission. Actual link-recovery attempt budgets remain unchanged by replugging.
+Invalid plans, uncertain cleanup and exhausted budgets remain visible. Stop blocks new recovery work
+immediately.
 
 ### Automatic USB scan recovery
 

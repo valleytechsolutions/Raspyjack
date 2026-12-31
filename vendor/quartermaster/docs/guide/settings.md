@@ -29,7 +29,7 @@ Defaults are shown in **bold**.
 | Random BLE addresses | **Log**, Skip | Phones change their Bluetooth address often. Skip keeps logs smaller. |
 | Bluetooth check | 0.5 s, **1 s**, 2 s, 5 s | How often Bluetooth results are read. |
 | Aircraft (ADS-B) | **Auto**, On, Off | Logs aircraft with the selected receiver. Auto listens when it is plugged in. See [Aircraft](aircraft-and-lora.md). The [aircraft viewer](aircraft-and-lora.md#aircraft-viewer) on the Hardware screen works with any choice when no wardrive runs. |
-| Aircraft source | **Default (RTL / system)**, HackRF (experimental) | The test build can explicitly select a compatible HackRF/PortaPack in HRF mode. Optional tools and extra CPU/USB load apply. See [HackRF setup](aircraft-and-lora.md#hackrf-and-portapack-hrf-mode-experimental). |
+| Aircraft source | **Default (RTL / system)**, HackRF | The test build can explicitly select a compatible HackRF/PortaPack in HRF mode. Optional tools and extra CPU/USB load apply. See [HackRF setup](aircraft-and-lora.md#hackrf-and-portapack-hrf-mode). |
 | HackRF receiver | **Only connected HackRF**, selected USB serial | Select one serial when several are attached. A saved choice remains selected while unplugged. Stop the wardrive and close Aircraft before changing it. |
 | LoRa mesh | **Auto**, On, Off | Logs Meshtastic and MeshCore nodes with a Cap LoRa-1262. Auto listens when one is found. |
 | Country | **United States**, 43 other countries, or Anywhere else | Where you are. Nodes use the Wi-Fi channels, and the cap the LoRa band, allowed there. |
@@ -151,7 +151,7 @@ On CardputerZero, the 5% battery alarm and save-and-stop protection remain activ
 | Setting | What it does |
 | --- | --- |
 | Diagnostics | Drive measurements and a support export. No keys, network names or locations. See [Drive performance and diagnostics](performance.md). |
-| Check for updates | Asks the AppStore and GitHub for a newer version. Nothing is downloaded. See [Install and update](install.md). |
+| Check for updates | Checks for a newer version and offers a verified stable platform package for installation after confirmation. See [Install and update](install.md#install-after-confirmation). |
 | Keys | Your WiGLE, WDGWars and Wardrift keys, and the setup page for a phone or PC. The line shows how many of the 3 sites have a key. The keys send your logs. The WiGLE and WDGWars keys also read your [stats](stats.md); for Wardrift stats you sign in on the Stats page. See [Uploads](uploads.md). Before 1.4.17, Keys was a tile on the menu. |
 | About | The last line of Settings. It shows the version, who made Quartermaster, its license and the thanks. **T** on that screen opens the tips. Before 1.4.0, About was a tile on the menu. |
 
@@ -213,7 +213,7 @@ What is different on a Pi:
 - **Country** sets the Wi-Fi channels that nodes use and that [Deep scan](deep-scan.md) listens on. There is no LoRa band to set. It does not change the Pi's own Wi-Fi country. See [First start](first-start.md#on-a-diy-raspberry-pi).
 - **Home Wi-Fi** joins a network with the Pi's own Wi-Fi. A ready SD card image allows it. On a Pi set up by hand, Quartermaster may not be allowed to change Wi-Fi; the screen then says to run `sudo nmtui`.
 - **Send logs** on **Automatic** sends finished logs whenever the Pi is online.
-- **Check for updates** asks GitHub for a newer Pi release. It does not ask the AppStore. See [Install and update](install.md#checking-for-updates-on-a-pi).
+- **Check for updates** asks GitHub for a newer stable Pi release and offers a verified package for installation after confirmation. It does not ask the AppStore. See [Install and update](install.md#checking-for-updates-on-a-pi).
 - **Keys** is the setting before **About**. **OK** opens the Keys screen. See [Uploads](uploads.md#on-a-diy-raspberry-pi).
 - **About** is the last setting. **OK** opens it. On that screen, **K3** offers **Tips**.
 - **Theme** changes the colors of the square screens too.

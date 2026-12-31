@@ -48,6 +48,20 @@ instructions later in this guide apply only to their separately prepared hosts.
 Role and radio controls belong to the identified node; the setup/status menu does not create a second
 set of band or Bluetooth preferences. **Troubleshooting** provides connection guidance from that same Scout page.
 
+For a change between Scout and the LoRa cap, use **GPIO link > S: Switch cap**.
+The shared [Switch cap screen](guide/switch-cap.md) shows the running host profile
+separately from the remembered cap. **Use this cap** closes the app cleanly,
+activates and remembers the fitted cap, and reopens without an extra system reboot.
+After a normal reboot, the app opens its normal menu with header use paused.
+Activate the physically fitted cap on Switch cap when needed; a Cardputer with
+no cap can continue using its independent radios and USB GPS. Later app launches
+in that boot keep the verified choice. A verified Scout has its own shared power
+claim, so using USB GPS does not leave Scout unpowered or interrupt it during a
+C5 reconnect.
+A removed Scout
+does not by itself release the running Scout profile's pins. USB-board activation
+remains under Top connector; it is not a Scout setting.
+
 Once successfully enabled, Companion can reconnect on later app launches and activities. A saved Scout
 keeps one node entry and its settings while disconnected. Header USB activation belongs only in the
 global **Settings > Top connector** page; it is not a Scout role or a nested Scout-node setting.

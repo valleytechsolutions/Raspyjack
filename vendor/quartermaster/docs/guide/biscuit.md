@@ -63,7 +63,10 @@ While node mode runs, a wardrive and Recon wait: node mode scans 6 GHz and nothi
 | Secure mode | Set the Biscuit to Extended node mode. |
 | Old firmware | This Biscuit's firmware takes no 6 GHz nodes. Update it to v1.7.0 or newer. |
 | Plug in a 6 GHz USB adapter | No USB adapter is plugged in. |
-| No 6 GHz channels on the USB adapter | The adapter has no Wi-Fi 6E chip, or the Wi-Fi country allows no 6 GHz. |
+| USB Wi-Fi capability check unavailable | The helper could not obtain a usable channel report. Open Wi-Fi availability and retry; this does not establish that the adapter lacks 6 GHz. |
+| Linux has disabled 6 GHz on the USB adapter | Linux lists 6 GHz frequencies but marks them disabled. Check the actual OS Wi-Fi country, driver and firmware; Quartermaster does not enable these frequencies. |
+| USB driver reports no 6 GHz channels | The channel query succeeded without any 6 GHz frequencies. Check the exact adapter model, driver and firmware. A model label alone does not grant 6 GHz support. |
+| No 6 GHz channels on the USB adapter | An older helper reports no enabled 6 GHz channels without distinguishing a failed query, disabled frequencies and absent frequencies. See [6 GHz troubleshooting](six-ghz.md). |
 | Node mode needs a 6 GHz adapter with an MT7921AU or MT7925U chip | The adapter has 6 GHz, but node mode works only with these two chips, such as the ALFA AWUS036AXM. |
 | The 6 GHz adapter has no monitor mode | The adapter's driver gives no monitor mode, so it cannot hear or send node messages. |
 | Node mode talks on 2.4 GHz channel 6, and the 6 GHz adapter does not have it | The Wi-Fi country leaves out channel 6. |

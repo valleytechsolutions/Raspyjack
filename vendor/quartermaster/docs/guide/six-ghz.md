@@ -26,7 +26,13 @@ Regulatory information is read in the background and cached for up to a minute. 
 
 **Quartermaster's Settings > Country controls node and LoRa rules and some monitor planning. It does not set the Linux Wi-Fi regulatory domain.** On a DIY Raspberry Pi, use the operating system's Wi-Fi country configuration and select the country where the device is actually operating. Raspberry Pi OS provides this through its configuration tools, including `raspi-config` where installed. Other images may provide their own network settings.
 
-The global `00` domain is the world domain. It may leave some frequencies unavailable. Setting the correct country is a diagnostic step, not a guarantee: a self-managed driver or device firmware can impose its own restrictions. Do not select another country or disable the driver's regulatory controls to expose channels. See the [Raspberry Pi configuration documentation](https://www.raspberrypi.com/documentation/computers/configuration.html).
+The global `00` domain is the world domain. It may leave some frequencies unavailable. It has no 6 GHz rule, so **while no country is set, Linux keeps every 6 GHz channel off, whichever adapter you use**. In a check of the 1.5.14 DIY image's own kernel with a simulated radio, 0 of 60 6 GHz channels were enabled with no country, 59 with `US` and 24 with `DE`. On Raspberry Pi OS, log in and run this with your own country code in place of `US`:
+
+```sh
+sudo raspi-config nonint do_wifi_country US
+```
+
+It takes effect at once and stays after a restart. On a card flashed with the 1.5.17 DIY image or later, you can instead open `quartermaster.txt` on the card's **bootfs** drive in a computer and type the code after `country=`, such as `country=US`. The Pi applies it at every start, and an empty line changes nothing. Updating the app on an older card does not add this option. Some countries do not allow 6 GHz Wi-Fi. Setting the correct country is a diagnostic step, not a guarantee: a self-managed driver or device firmware can impose its own restrictions. Do not select another country or disable the driver's regulatory controls to expose channels. See the [Raspberry Pi configuration documentation](https://www.raspberrypi.com/documentation/computers/configuration.html).
 
 Linux distinguishes **disabled** channels from enabled channels marked **no IR** (no initiating radiation). Quartermaster excludes disabled frequencies and retains enabled passive-scan frequencies. The driver enforces whether a particular scan may transmit probes or must listen. A passive channel can take longer to discover a network; it should not be treated as unsupported merely because it has `no IR` in the driver report.
 
@@ -61,6 +67,10 @@ Both packages include the same radio helper and Wi-Fi capability handling. Neith
 ## What to include in a report
 
 Stop and save the recording, then export **Settings > Diagnostics** using the on-screen Export action. This report includes bounded channel counts and regulatory status without network names, coordinates, raw regulatory output or adapter serial numbers. Include the Quartermaster version, whether it was opened from RaspyJack, the DIY image/version, the adapter model and USB ID, and whether a known 6 GHz access point is nearby.
+
+Diagnostics also gathers a small software inventory in the background: the OS ID and version, `iw` version, installed Quartermaster, MediaTek firmware and regulatory database package versions, and the installed radio helper's protocol and file hash. These facts are cached for five minutes. Reopen the screen or export again after the first read finishes if a field initially says **Unknown**. An unavailable query stays unknown; it does not establish that a dependency is missing. Installed package and helper-file versions do not prove which firmware or helper process is currently running, or that a radio can receive 6 GHz.
+
+Node mode distinguishes an unavailable capability check, 6 GHz frequencies that Linux marks disabled, and a successful driver report with no 6 GHz frequencies. Older helper versions may still give the general **No 6 GHz channels** message. These messages explain why no adapter qualified; they do not identify a single driver, firmware or country-setting fault. No diagnostic action changes the Wi-Fi country, enabled channels, Monitor selection or saved settings.
 
 Review terminal output before posting it publicly. `iw dev` and other general system commands can contain interface identities. Do not attach API keys, full recordings or location data to diagnose an unavailable band.
 

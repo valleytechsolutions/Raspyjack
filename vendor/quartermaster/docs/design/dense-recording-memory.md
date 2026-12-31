@@ -4,12 +4,18 @@ Quartermaster limits the detailed device records kept in the live tracker. The l
 
 | Recording mode | Pressure threshold | Retirement target |
 | --- | ---: | ---: |
-| Closest and furthest | 25,000 retained records | 20,000 retained records |
-| Full tracks | 35,000 retained records | 28,000 retained records |
+| Closest and furthest | 25,000 retained records | 24,744 retained records |
+| Full tracks | 35,000 retained records | 34,744 retained records |
 
 These are existing memory thresholds, not user settings. Previously, retirement also required a record to have been unheard for two minutes. Dense arrivals could therefore exceed the threshold even when upkeep ran normally. Pressure retirement now considers the oldest retained records regardless of their age.
 
 Memory is checked every 256 observations within a Wi-Fi or Bluetooth input batch, at each batch boundary, and during ordinary upkeep. When the threshold is exceeded, records are processed in groups of at most 256 until the retirement target is reached. Each group releases the engine lock before the next group. Selection follows the tracker's existing last-observation order; it does not sort or copy the entire drive history.
+
+The target is one group of 256 below the threshold. It used to be a fifth below, so one scan in every few hundred had to write about 5,000 records before its radio could start again. The peak is unchanged; between retirements more records stay in memory than before.
+
+## Garbage collection
+
+Device records contain no reference cycles and are freed by reference counting. Python's full collections still walk every live record with all threads stopped, and bring back any of their pages that were swapped out. Once a minute, upkeep collects what was made since the last time and sets the survivors aside with `gc.freeze()`. They are still freed normally when they retire. A reference cycle that is set aside and dropped later stays in memory until the next drive starts, which releases everything set aside.
 
 ## Persistence before retirement
 

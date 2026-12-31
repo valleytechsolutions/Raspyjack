@@ -1,5 +1,51 @@
 # Changelog
 
+## 1.5.17
+
+- **Remember Scout and LoRa selection.** On supported Scout-prepared CardputerZero hosts, Switch cap activates and remembers the fitted cap. Quartermaster shows the transition, closes its hardware owners, performs the checked handover and reopens without a system reboot. After a normal reboot, the app opens its normal menu with header use paused. The remembered choice remains available in Hardware and Switch cap for explicit activation; a Cardputer with no cap can continue normally using its independent radios and USB GPS. A verified selection continues across app restarts in the same boot. Interrupted or unrecognized state pauses header use with its actual reason. Physical cap replacement still follows the hardware's power-off instructions.
+- **Keep confirmed Scout power independent of USB GPS.** A verified current-boot Scout owner retains its own top-connector supply claim for the app's lifetime. USB GPS adoption and C5 reconnects cannot release that claim. Passive status checks and an unactivated header do not switch power on; existing shared owners and originally powered supplies retain their restoration policy.
+- **Correct LoRa startup and status.** Verify configfs attributes while their file descriptors are open, use the active-low chip select required by the runtime LoRa child, and distinguish permission failures from unconfirmed power. Keep the display controller bound, preserve shared GPS power claims, and prevent detection from taking another header owner's pins.
+- **Reduce repeated work on long drives.** Reuse retired-record slots, compact retired summary rankings and repeated metadata, avoid replaying unchanged large Bluetooth snapshots, and look up grouped-alert signal strengths once per accepted sweep. Preserve observation selection, saved coordinates, visit accounting, signal extrema, alert ordering and recording formats. Bounded storage and alert overload reporting remain available.
+- **Keep returning USB radios eligible for sharing.** Reject replies from replaced attachments and grant confirmed new attachments a fresh admission attempt. The returning radio must complete its qualifying scan before joining the shared plan. Preserve existing reset limits, cleanup barriers, scan timing, surviving-radio coverage and saved Monitor selection. This does not identify or eliminate every physical USB disconnect.
+- **Open Hardware and node details on DIY devices.** These screens and startup no longer look for CardputerZero-only files that the DIY and R36MAX packages leave out. Before this, opening Hardware or a node's details returned to the menu with a problem notice.
+- **Include the RTL-SDR Blog V4L driver.** The packages carry matched Osmocom 2.0.3 receiver tools for ARM64, ARMv7 and x86-64, used automatically only while a Blog V4L is connected. Other receivers keep the system tools, and no system file is replaced. The original Pi Zero W keeps the system tools. Reception on a physical V4L is still unconfirmed.
+- **Choose RTL-SDR or HackRF for Listen.** Add explicit receiver selection, a native fixed-buffer HackRF FM/AM path, AM broadcast presets where supported, and model-specific RTL-SDR direct-sampling and driver checks. Preserve the receiver, HF mode, gain and supported tuning frequency across app restarts, including automatic receiver selection. Reject failed frequency or sample-rate tuning before playing or recording invalid samples. An optional pinned matched RTL-SDR runtime is available for hosts lacking suitable V4/V4L tools; ordinary app installation does not replace system drivers.
+- **Clarify supported USB aircraft receivers.** Use ordinary names for ADSBee USB and HackRF USB reception after the recorded CardputerZero reception checks. Keep the separate wireless aircraft relay's acceptance limits explicit. ADSBee hardware recognition, the upload destination picker and the existing aircraft/GPS recording rules are retained.
+- **Install app updates from Check for updates.** Supported installed CardputerZero and DIY packages can confirm and install a newer stable platform release. Verify the authoritative asset digest, package layout, installed dependencies and idle hardware owners before installation. Preserve settings and display selection, retain uncertain outcomes for review, and avoid restarting a partially installed app. The accounts that run the DIY app, including hand-installed cards and RaspyJack, receive permission only for the fixed updater command. If power fails during installation, a DIY Pi finishes the same verified package at its next start; on the Cardputer, reinstall from the AppStore. This first installer-equipped release must be reached through an existing supported installation route.
+- **Explain missing DIY 6 GHz coverage.** Distinguish unavailable, disabled and unreported bands, correct the A7500 model label, and add a cached software inventory to Diagnostics with Biscuit/JCMK eligibility guidance. Keep actual driver capability, regulatory rules and adapter selection authoritative; the app does not enable a band Linux cannot use.
+- **Require the DIY 6 GHz prerequisites.** The Pi package now depends on wireless-regdb, which holds each country's allowed channels, and image builds stop if a kernel lacks the MT7921AU or MT7925U driver, its firmware or those rules. With no Wi-Fi country set, Linux enables no 6 GHz channel on any adapter, so set the Pi's own country.
+- **Set the Pi's Wi-Fi country from the SD card.** On a card flashed with the 1.5.17 DIY image or later, put a two-letter code after `country=` in `quartermaster.txt` on the boot partition and the Pi applies it at the next start. An empty or missing line changes nothing, and a card flashed earlier keeps using Raspberry Pi Imager or `raspi-config`.
+- **Recover more cleanly from interruptions.** Free a node's serial port after any failed open, close a helper connection that finishes opening after Fox hunt has stopped, and sync saved upload keys to storage before replacing the old file. Retry an upload when the site's upload address is temporarily missing, up to five times in a row, before marking the file refused.
+- **Keep mesh names as text in spreadsheets.** The mesh summary CSV marks a node name that starts like a formula as plain text. The recorded mesh data keeps the original name.
+- **Follow short directions for every new feature.** The guide has a step-by-step page for everything added from 1.5.0 to 1.5.17, and a page for installing and updating inside RaspyJack.
+- **Preserve existing workflows.** Keep controlled channel sharing, independent internal Wi-Fi scans, Bluetooth recovery, GPS, Scout Scanner/Hub roles, uploads and all saved radio choices. Native ESP32-C5 assignments remain limited to supported 2.4/5 GHz channels; Linux 6 GHz node mode still requires a 6 GHz-capable adapter.
+
+### Changing between the Scout and LoRa caps
+
+The same steps work in both directions, on a CardputerZero already set up for Scout. Never change a cap while it is on.
+
+1. Stop and save your wardrive, then quit Quartermaster.
+2. Slide the power switch to the left and wait for a full shutdown.
+3. Change the cap. Fit the antenna before you use the LoRa cap.
+4. Switch the device on and open Quartermaster.
+5. Open **Hardware**, go to **Remembered cap** and press **OK**. The first time, use **Radio > LoRa > Check LoRa cap** or **Settings > Scout Cap > GPIO link** instead.
+6. Choose the cap that is fitted, press **OK: Use this cap** and confirm. Quartermaster reopens by itself, without another restart.
+
+[Every new feature, step by step](https://github.com/valleytechsolutions/Quartermaster/blob/v1.5.17/docs/guide/new-features.md) | [Switch cap in detail](https://github.com/valleytechsolutions/Quartermaster/blob/v1.5.17/docs/guide/switch-cap.md)
+
+### Not yet tested on real hardware
+
+- Installing an update from inside the app. The first real one will be the version after 1.5.17.
+- Reception with a physical RTL-SDR Blog V4L.
+- The DIY package, its images and the `country=` setting on a real Pi. They were checked in emulation.
+- Drives past 25,000 networks.
+
+### Validation
+
+On one CardputerZero, the caps were changed once in each direction with the power off, and both handovers finished without another system restart. LoRa heard a mesh node and sent a message. Scout drives were saved with every record located.
+
+Validation distinguishes software tests from physical reception. Synthetic high-count recording and demodulation checks do not establish universal RF gains or freedom from paging. HackRF Pro FM audio, mute/unmute and return to wardriving were checked on CardputerZero; specific AM stations, the reported RTL-SDR V4L problem, the affected DIY 6 GHz setup, wireless aircraft relay and long-duration hardware recovery retain separate acceptance requirements. See the hardware and performance guides for supported configurations.
+
 ## 1.5.16
 
 - **Listen speaker mute:** mute or unmute the current listening session from any mode, including FM radio, without changing volume, recording, tuning or alert sounds. This is a manual speaker control; it does not resolve receiver static or driver incompatibility.

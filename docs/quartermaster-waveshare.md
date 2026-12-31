@@ -24,6 +24,9 @@ Recording without GPS remains Off by default. The optional modes keep unlocated 
 
 The account is the sudo caller, the sole regular login on a service installation, or the user explicitly selected by `RJ_QUARTERMASTER_USER`. Quartermaster records under `~/quartermaster/logs/` in that account. Do not run a second Quartermaster process alongside the payload.
 
+New to a feature? [New features, step by step](../vendor/quartermaster/docs/guide/new-features.md) has short directions,
+and [Quartermaster in RaspyJack](../vendor/quartermaster/docs/guide/raspyjack.md) covers installing, updating and leaving.
+
 ## USB Wi-Fi bands and 6 GHz
 
 The Waveshare display profile does not limit Wi-Fi to 2.4 or 5 GHz. The Pi package includes the same radio helper
@@ -33,12 +36,12 @@ does not establish that those channels are available.
 
 Check **About** for the installed Quartermaster version and **Hardware** for the adapter's reported bands and radio
 status. RaspyJack builds the source bundled in its checkout; it does not automatically download the newest Quartermaster
-release. Updating the repository and accepting its package-update prompt are separate from updating only the display
+release. From Quartermaster 1.5.17, **Settings > Check for updates** inside the app can also install a newer
+verified Pi release. Stop and save any recording first, then press OK and choose **Install**. Updating the repository and accepting its package-update prompt are separate from updating only the display
 payload. A newer installed official Pi package is retained rather than downgraded to the bundle.
 
-The merged 1.5.9 bundle and the later 1.5.12 bundle update are different source revisions. The latter was submitted
-as [RaspyJack #132](https://github.com/7h30th3r0n3/Raspyjack/pull/132); a pull request is not an installed update.
-Use its current merge status and the device's actual **About** version when comparing reports. The bundled
+Use the device's actual **Settings > About** version when comparing reports; an open RaspyJack pull request is not an
+installed update. The bundled
 [provenance](../vendor/quartermaster/PROVENANCE.md) identifies the exact source supplied by this checkout.
 
 The 1.5.13 update adds **Settings > Diagnostics > Wi-Fi availability**, with enabled and disabled channel counts,
@@ -90,8 +93,18 @@ installation wait does not mean it is stuck. The receipt survives installer exit
 Every later payload launch and equal-version installer retry checks it again without adding another menu wait.
 It clears only after the captured owners have exited or a reboot has removed them and the installed helper still
 matches. Interrupted installation or a helper that changed again requires the explicit `--repair` command below;
-PID exit alone cannot declare an unfinished package transaction successful. Receipts contain only phase, hashes
-and process/boot identities, are bounded, and reject unsafe ownership, permissions or links.
+PID exit alone cannot declare an unfinished package transaction successful. Receipts contain phase, file hashes
+and permissions, protected paths and process/boot identities; they do not copy settings values or recordings.
+They are bounded and reject unsafe ownership, permissions or links.
+
+The installer holds the app-update and cap-owner locks until package installation and verification finish.
+An active cap handoff, incomplete setup journal, or incompatible runtime/remembered-cap implementation blocks
+installation before APT. Updating does not release a cap, select another profile or clear an uncertain owner.
+An incoming cap-owner change requires its separately reviewed migration. The same upstream package checks
+preserve the selected display, boot configuration, saved settings and remembered cap. A failed or interrupted
+transaction retains its original protected-state receipt; `--repair` does not accept changed boot/settings files
+as a new baseline. Review the reported conflict before trying setup again.
+
 Finish **Stop + save** and quit every Quartermaster session before an update; immediately opening another client can
 delay that idle handoff. If the app still requests a helper update afterward, close all its sessions and retry after
 the previous helper has exited. Inspect the helper service's journal if it remains active unexpectedly. A normal

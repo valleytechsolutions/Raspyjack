@@ -1,16 +1,16 @@
 # Quartermaster source and rebuild instructions
 
-RaspyJack builds Debian package version 1.5.16 for CardputerZero and DIY Raspberry Pi from the exact pinned upstream source below. All 691 imported upstream files retain their Git blobs and file modes. Integration-owned provenance, credits, notices and Git attributes are listed separately in this directory.
+RaspyJack builds Debian package version 1.5.17 for CardputerZero and DIY Raspberry Pi from the exact pinned upstream source below. All 768 imported upstream files retain their Git blobs and file modes. Integration-owned provenance, credits, notices and Git attributes are listed separately in this directory.
 
-An installed official 1.5.16 release and this bundle have the same version, so neither replaces the other. Older packages, including 1.5.15 and the 1.5.16 test candidates, receive an update offer. Declining opens the installed version if its display integration is compatible; newer packages are never downgraded. Both Waveshare profiles require the installed Pi package's display bridge. A failed preflight leaves RaspyJack's LCD and buttons owned by the parent and reports the repair needed.
+An installed official 1.5.17 release and this bundle have the same version, so neither replaces the other. Older packages, including 1.5.16 and the 1.5.17 test candidates, receive an update offer. Declining opens the installed version if its display integration is compatible; newer packages are never downgraded. Both Waveshare profiles require the installed Pi package's display bridge. A failed preflight leaves RaspyJack's LCD and buttons owned by the parent and reports the repair needed.
 
 | Source | Commit |
 | --- | --- |
-| Quartermaster 1.5.16 | [c65f9ad](https://github.com/valleytechsolutions/Quartermaster/tree/c65f9adb845623b8a903fcfee475b25e53612c4a) |
+| Quartermaster 1.5.17 | [f01acfa](https://github.com/valleytechsolutions/Quartermaster/tree/f01acfa95d8a96a6e743ac8ecef751b19d9a37c4) |
 
-Upstream source tree: `91e3fd4b17b4a19ffe9d09af0ccae95aa4008341`.
+Upstream source tree: `7c65bcbc897e02f50f382fb4ae5b1eeb5bfddf51`.
 
-The bundle includes the application, node firmware/source, package builder, packaging files, guides and sample screenshots. Existing wardrive, Recon, standalone Fox hunt, radios, uploads and saved settings remain available. [CardputerZero release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.16) · [DIY release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.16) · [Upstream changelog](https://github.com/valleytechsolutions/Quartermaster/blob/c65f9adb845623b8a903fcfee475b25e53612c4a/CHANGELOG.md)
+The bundle includes the application, node firmware/source, package builder, packaging files, guides and sample screenshots. Existing wardrive, Recon, standalone Fox hunt, radios, uploads and saved settings remain available. [CardputerZero release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.17) · [DIY release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.17) · [Upstream changelog](https://github.com/valleytechsolutions/Quartermaster/blob/f01acfa95d8a96a6e743ac8ecef751b19d9a37c4/CHANGELOG.md)
 
 ## Build the packages
 
@@ -19,11 +19,11 @@ On Debian, run either command from the RaspyJack repository. Each prints its out
     bash scripts/install_quartermaster.sh --target pi --build-only /tmp/quartermaster-build
     bash scripts/install_quartermaster.sh --target cardputer --build-only /tmp/quartermaster-build
 
-The vendor snapshot contains the package sources and Scout compiled-profile/equivalence checks. Use the [full pinned upstream checkout](https://github.com/valleytechsolutions/Quartermaster/tree/c65f9adb845623b8a903fcfee475b25e53612c4a) for the complete Python test suite, browser flasher generator and other developer tools referenced by upstream guides; those are not all vendored here.
+The vendor snapshot contains the package sources and Scout compiled-profile/equivalence checks. Use the [full pinned upstream checkout](https://github.com/valleytechsolutions/Quartermaster/tree/f01acfa95d8a96a6e743ac8ecef751b19d9a37c4) for the complete Python test suite, browser flasher generator and other developer tools referenced by upstream guides; those are not all vendored here.
 
 ## Platform scope and acceptance
 
-The launcher hands the screen and controls to the installed app and returns them to RaspyJack on exit. CardputerZero, the Waveshare 1.44inch HAT and Waveshare 1.3inch HAT retain separate platform handling. The documented Quartermaster 1.5.7 CardputerZero setup passed a Scout/GPS recording, save, return to RaspyJack and second-launch check. Those results are not a new 1.5.16 hardware acceptance claim. The two Waveshare hardware handoffs still need physical acceptance. [RaspyJack Scout integration and status](../../docs/scout-cap.md)
+The launcher hands the screen and controls to the installed app and returns them to RaspyJack on exit. CardputerZero, the Waveshare 1.44inch HAT and Waveshare 1.3inch HAT retain separate platform handling. The documented Quartermaster 1.5.7 CardputerZero setup passed a Scout/GPS recording, save, return to RaspyJack and second-launch check. Those results are not a new 1.5.17 hardware acceptance claim. The two Waveshare hardware handoffs still need physical acceptance. [RaspyJack Scout integration and status](../../docs/scout-cap.md)
 
 Scout Cap is CardputerZero-only. The separate GPIO image uses the seated top connector for C5 data while GPS retains its own UART. First installation or a firmware-family change requires explicit Scout selection and detached USB flashing; ordinary updates retain the detected family. Package installation does not run the opt-in persistent boot setup. The setup helper checks the supported kernel/overlays, preserves the original configuration and offers exact-owned rollback. Legacy factory PING/PONG checks remain an identification path. The separate approved Companion 0.4.1 / SYNC-2W v4 profile is described below. [Scout Cap](docs/Scout-Cap.md) · [GPIO installation and limits](docs/Scout-GPIO-Flow.md) · [Protocol reference](docs/Scout-GPIO-Protocol.md)
 
@@ -31,17 +31,15 @@ The GPIO image passed idle checks, persistent normal-boot setup, repeated app co
 
 PALPack, BabelFin and CardConverter V2 apply only to CardputerZero. Rotation applies only to the two Waveshare profiles; HG status additionally requires Raspberry Pi Zero 2 W. These expansion profiles and both DIY images retain their physical acceptance limits. [PALPack](docs/guide/palpack.md) · [HG HAT and rotation](docs/hg-hat.md)
 
-Optional full-channel USB monitoring retains its saved/default choices and does not promise higher network counts. Supported channels depend on the adapter, driver and country. RTL-SDR remains the default aircraft source; HackRF ADS-B remains explicit and experimental. Ordinary CardputerZero alert buffering and volume changes still need speaker acceptance under hardware load.
+Optional full-channel USB monitoring retains its saved/default choices and does not promise higher network counts. Supported channels depend on the adapter, driver and country. RTL-SDR remains the default aircraft source; ADSBee USB and HackRF USB remain explicit receiver choices. Their supported USB paths do not imply wireless relay acceptance. Ordinary CardputerZero alert buffering and volume changes still need speaker acceptance under hardware load.
 
-The 1.5.16 bundle includes the core language catalog and font notices. All non-English packs remain draft; software coverage and rendering checks do not replace fluent-speaker review or physical-display acceptance. [Language guide](docs/guide/languages.md) · [Language font provenance](quartermaster/assets/fonts/LANGUAGE-FONTS.md)
+The 1.5.17 bundle includes the core language catalog and font notices. All non-English packs remain draft; software coverage and rendering checks do not replace fluent-speaker review or physical-display acceptance. [Language guide](docs/guide/languages.md) · [Language font provenance](quartermaster/assets/fonts/LANGUAGE-FONTS.md)
 
 ## Integration validation
 
-The 1.5.16 integration passed **73 tests with no skips** in the isolated Linux validation environment: 55 launcher, Waveshare and installer checks, 12 Scout helper checks and 6 shared input-return checks. Both Waveshare sizes and flip settings exercised the extracted Pi package renderer with injected peripherals. These checks do not establish physical display, Scout, GPS, radio reception, speaker or remote-service acceptance.
+The 1.5.17 integration passed **90 tests with no skips on each of Python 3.11 and 3.13**: 72 launcher, Waveshare and installer checks, 12 Scout helper checks and 6 shared input-return checks. The installer tests include real interprocess owner-lock contention, interrupted ownership, protected settings during repair and refusal of incompatible cap-owner state. Test peripherals and package-manager results are injected; these tests do not install packages or claim physical radio reception. The nine Waveshare checks also passed against the extracted Pi package on both interpreters, covering both display sizes and flip settings.
 
-The final follow-up changes only the store description and two guide sentences. The 73-test integration result above applies to byte-identical runtime, launcher, installer and test code; those tests were not rerun for text-only changes. Both package comparisons below were repeated against the final pinned source.
-
-Both package targets matched independent builds of the pinned upstream source in installed bytes, file types, permissions, owners, links and control files. CardputerZero: 508 filesystem and 4 control members. Pi: 376 filesystem and 5 control members. All 691 imported source blobs and modes match the pinned commit. Archive compression and timestamps were excluded. [Waveshare setup and repair](../../docs/quartermaster-waveshare.md).
+Both package targets matched the independently built upstream packages in installed bytes, file types, permissions, owners, links and control files. CardputerZero: 595 filesystem and 4 control members. Pi: 434 filesystem and 5 control members. All 768 imported source blobs and modes match the pinned commit. Archive compression and timestamps were excluded. Physical display, Scout, GPS, radio reception, speaker, remote-service and multi-hour acceptance remain separate from these software checks. [Waveshare setup and repair](../../docs/quartermaster-waveshare.md).
 
 The update coordinates enabled 2.4, 5 and 6 GHz frequencies among capable controlled
 USB radios and supported nodes. Internal Wi-Fi keeps its independent scanning and
@@ -79,6 +77,16 @@ binary checks control selection. Profile migration, approval and detached flashi
 remain explicit. Ordinary package installation performs none of those actions, and
 this bundle does not establish new RaspyJack Companion/hub hardware acceptance.
 [Companion setup and limits](docs/Scout-Companion.md).
+
+## Changes in 1.5.17
+
+The bundle adds remembered Scout/LoRa selection on the reviewed CardputerZero baseline. Switching closes and reopens the app without restarting Linux; after a normal reboot the app opens its normal menu with the header paused, and the remembered cap is activated from Hardware or Switch cap. A verified selection continues through app restarts within the same boot. Unknown or interrupted ownership pauses header use with an explanation. Header USB and C5 Serial retain separate settings. Package installation does not prepare the host, switch caps or flash firmware. [Switch cap](docs/guide/switch-cap.md).
+
+Listen adds explicit RTL-SDR/HackRF receiver selection, native bounded-buffer HackRF FM/AM demodulation, model-specific HF choices and tuning failure checks. USB aircraft receiver labels follow the upstream recorded acceptance. Particular AM stations, the reported RTL-SDR V4L setup and wireless aircraft relay retain their own acceptance requirements; RaspyJack speaker/display combinations are not newly qualified by an upstream Cardputer test. [Listen receivers](docs/guide/listen-receivers.md) · [RTL tools](docs/guide/rtl-host-tools.md).
+
+High-count recording and grouped-alert optimizations preserve data formats, coordinates, observation selection and alert ordering. Returning USB attachments receive a fresh scan-admission opportunity after old ownership is resolved; this does not eliminate physical power or connection faults. DIY 6 GHz diagnostics report Linux capability and software prerequisites without overriding regulatory restrictions. [Performance](docs/guide/performance.md) · [6 GHz](docs/guide/six-ghz.md).
+
+Check for updates can install a verified newer stable package after this first installer-equipped version is reached. The in-app route preserves platform, dependencies, display, settings and idle ownership; missing dependencies require the normal administrator setup path. RaspyJack's bundled installer retains APT for dependency installation and now holds update/cap locks across that transaction. It checks incoming cap-owner compatibility and preserves a bounded protected-state receipt, including through an interrupted install. Explicit repair cannot silently replace the original settings/boot baseline. Existing radio-helper cleanup still waits for owners to exit naturally. [Setup and repair](../../docs/quartermaster-waveshare.md).
 
 ## Changes in 1.5.16
 

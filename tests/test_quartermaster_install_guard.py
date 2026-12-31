@@ -48,6 +48,18 @@ class InstallGuardTests(unittest.TestCase):
             command.unlink()
             self.assertFalse(guard.app_running(proc))
 
+    def test_pending_handoff_and_update_clients_block_installation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            proc = Path(folder)
+            (proc / "321").mkdir()
+            command = proc / "321/cmdline"
+            for script in sorted(guard.HANDOFFS):
+                with self.subTest(script=script):
+                    command.write_bytes(b"python3\0-I\0/usr/share/APPLaunch/apps/quartermaster/tools/" + script.encode() + b"\0--remember\0lora\0")
+                    self.assertTrue(guard.app_running(proc))
+            command.write_bytes(b"python3\0/usr/lib/quartermaster/radiod.py\0")
+            self.assertFalse(guard.app_running(proc))
+
     def test_process_identity_handles_names_reuse_zombies_and_missing_pid(self):
         with tempfile.TemporaryDirectory() as folder:
             proc = Path(folder)
@@ -90,13 +102,13 @@ class InstallGuardTests(unittest.TestCase):
 
     def test_shell_checks_wrap_only_the_actual_apt_install(self):
         script = (ROOT / "scripts/install_quartermaster.sh").read_text()
-        before = '/usr/bin/python3 -I "$guard" before "$scratch/helper-before.json"'
-        after = '/usr/bin/python3 -I "$guard" after "$scratch/helper-before.json"'
-        self.assertLess(script.index('if [ -n "$output" ]'), script.index(before))
-        self.assertLess(script.index("is already installed."), script.index(before))
+        install = '/usr/bin/python3 -I "$guard" install "$deb" --target "$target"'
+        self.assertLess(script.index('if [ -n "$output" ]'), script.index(install))
+        self.assertLess(script.index("is already installed."), script.index(install))
         self.assertLess(script.index('/usr/bin/python3 -I "$guard" check'), script.index("is already installed."))
-        self.assertLess(script.index(before), script.index("/usr/bin/apt-get"))
-        self.assertLess(script.index("/usr/bin/apt-get"), script.index(after))
+        self.assertNotIn("/usr/bin/apt-get", script)
+        self.assertNotIn('"$guard" before', script)
+        self.assertNotIn('"$guard" after', script)
         self.assertNotIn("systemctl restart", script)
         self.assertNotIn("systemctl stop", script)
 
