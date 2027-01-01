@@ -86,7 +86,7 @@ jobs:
         # Root is required only for synthetic UID, ownership and lock fixtures.
         # Tests use temporary roots and mocked hardware/package transactions.
         run: |
-          sudo env PYTHONDONTWRITEBYTECODE=1 "$(command -v python)" -m pytest -q -rs -p no:cacheprovider \
+          sudo env PATH="$PATH" PYTHONDONTWRITEBYTECODE=1 "$(command -v python)" -m pytest -q -rs -p no:cacheprovider \
             tests/test_quartermaster.py \
             tests/test_quartermaster_waveshare.py \
             tests/test_quartermaster_install_guard.py \
