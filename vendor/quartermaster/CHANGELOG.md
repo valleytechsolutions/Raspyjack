@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.5.19
+
+- **Share channels across up to six eligible USB Wi-Fi adapters.** The radio helper has room for their separate scan leases and capability checks. Once startup and handoffs settle, each participant scans its assigned channels within its supported and selected bands. Additional eligible adapters wait as spares and can join after a seat is released and cleanup finishes. Bands available only on a spare can remain uncovered until it joins. The built-in Wi-Fi keeps its independent scans and internet connection.
+- **Wait for helper capacity without treating it as a broken radio.** A confirmed capacity refusal keeps a bounded retry without consuming a radio's failure attempts. Auto adapters can continue ordinary scanning while waiting when safe fallback is available; explicitly selected bands keep waiting instead of widening the scan. A returning participant completes a fresh qualifying scan before joining the shared plan.
+- **Recognize confirmed USB reattachments.** Check the interface identity consistently during discovery, reject replies from replaced attachments and give a confirmed new attachment a fresh admission attempt. Unreadable or changing identity does not authorize a reset. Existing reset limits, cleanup barriers, saved radio choices and Monitor selection remain in place.
+- **Confirm top-connector USB switching and retry failures.** Check the supply and route controls before remembering a successful switch. Switching makes up to three attempts in total, at least five seconds apart; a changed setting permits another attempt. Keep cap ownership and probe guards, and leave an already powered shared supply on. Software readback does not prove the electrical route changed.
+- **Keep the separate connection and power protections.** The connection guard still handles up to eight adapters, separately from the six shared-channel seats. Power guard retains its existing response to repeated failures of powered-hub children even when their parent hub stays connected.
+
+### Validation and hardware limits
+
+The admission, reconnect, sharing and routing changes have automated regression coverage. Sustained use of six USB ports with mixed Wi-Fi, SDR and LoRa devices, uninterrupted GPS, actual connector switching and long-drive stability still require physical acceptance. This release does not establish a physical USB-hang fix, a six-adapter power rating or a proportional scan-speed increase. Startup, handoff and ordinary fallback scans can overlap.
+
+This is a CardputerZero release. Published DIY packages and image downloads remain at 1.5.18; no new DIY image is part of this release. Earlier physical acceptance limits remain in the entries below.
+
+## 1.5.18
+
+- **Keep scans moving on a slow card.** Recorded data is still confirmed to storage, but Wi-Fi scans no longer wait for that confirmation. If storage falls too far behind, recording pauses new entries and reports it, as before.
+- **Hold the Scout Cap connection through short stalls.** Readings from Scout wait in a short queue while recording is busy. If the whole device stalls for more than two seconds, readings too old to place are skipped and counted instead of closing the connection. A lost connection is retried over a longer period.
+- **Show a long drive as one entry in Logs.** Logs are still saved in parts of up to 8 MB, because the upload sites limit file size. After the drive is saved, its parts share one entry: the report covers the whole drive, Upload sends every part, and Delete removes every part. Parts left without a performance report, for example after a crash, stay separate.
+- **Finish log parts with less memory.** Closing a full part uses about half the memory in tests, and the final summary is written faster. The performance report now times each step of the save.
+- **Keep your own alert sounds after a restart.** An MP3 had to be converted again after every restart. If the device was too busy to finish in 5 seconds, a short beep played instead. The converted sound is now kept, and the app gets a slow one ready in the background.
+- **Say plainly when a Wi-Fi scan times out.** The notice names the adapter and says that the scan took too long, instead of showing the command.
+- **Say that updates install inside the app.** Check for updates points to Settings > Home Wi-Fi when the device is offline, and its description no longer sends you to the store.
+
+### Not yet tested on real hardware
+
+- Skipping old Scout readings after a stall, the single entry in Logs, and keeping converted alert sounds. These passed automated tests only.
+- 100,000 networks in one drive on this version. Saving a large drive still takes a while: about 15 seconds after 51,863 rows.
+- The DIY package and images on a real Pi.
+
+### Validation
+
+Two CardputerZero devices ran a preview of this version without the two changes named above. One recorded 51,863 rows in 27 minutes with two USB adapters and the built-in Wi-Fi. The other recorded 14,349 rows in 15 minutes with a Scout Cap. Both drives saved completely, with no storage pause and no overheating slowdown. Scout disconnected once, about 80 seconds into its drive, and reconnected about two seconds later; the skipped-readings change was made after that. These were indoor tests with simulated networks, not a drive.
+
 ## 1.5.17
 
 - **Remember Scout and LoRa selection.** On supported Scout-prepared CardputerZero hosts, Switch cap activates and remembers the fitted cap. Quartermaster shows the transition, closes its hardware owners, performs the checked handover and reopens without a system reboot. After a normal reboot, the app opens its normal menu with header use paused. The remembered choice remains available in Hardware and Switch cap for explicit activation; a Cardputer with no cap can continue normally using its independent radios and USB GPS. A verified selection continues across app restarts in the same boot. Interrupted or unrecognized state pauses header use with its actual reason. Physical cap replacement still follows the hardware's power-off instructions.
@@ -37,7 +71,7 @@ The same steps work in both directions, on a CardputerZero already set up for Sc
 
 - Installing an update from inside the app. The first real one will be the version after 1.5.17.
 - Reception with a physical RTL-SDR Blog V4L.
-- The DIY package, its images and the `country=` setting on a real Pi. They were checked in emulation.
+- Flashing a DIY image and using the `country=` setting on a real Pi. Both were checked in emulation. The 1.5.17 app itself was run on a Raspberry Pi.
 - Drives past 25,000 networks.
 
 ### Validation

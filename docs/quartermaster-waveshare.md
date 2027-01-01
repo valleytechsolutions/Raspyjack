@@ -9,6 +9,8 @@ RaspyJack launches the full Quartermaster Pi app on both supported joystick disp
 
 This integration uses `quartermaster-pi`. CardputerZero uses the separate `quartermaster` package, framebuffer and keyboard handoff. Scout Cap is a CardputerZero accessory and is not enabled by these DIY changes.
 
+This checkout builds Pi package 1.5.19 locally from the pinned CardputerZero 1.5.19 source. Official standalone DIY package and image downloads remain at [Pi 1.5.18](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.18). Installing this bundle does not publish or reflash an official Pi image.
+
 ## Install and open
 
 1. Confirm that RaspyJack's own menu and joystick work with the selected display profile. Update RaspyJack as a complete installation: the menu, LCD driver and Quartermaster payload must come from the same revision. Updating only the Quartermaster Debian package cannot add a missing RaspyJack display bridge.

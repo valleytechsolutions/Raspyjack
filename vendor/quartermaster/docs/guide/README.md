@@ -1,14 +1,14 @@
 # Quartermaster user guide
 
-This guide covers Quartermaster 1.5.17 on the M5Stack CardputerZero and the shared application features. The update adds remembered [Scout/LoRa switching](switch-cap.md), confirmed [in-app updates](install.md), compact long-drive bookkeeping, Bluetooth replay protection, [FM/AM receiver selection](listen-receivers.md), SDR tuning-failure handling and stale USB reply rejection. It retains [ADSBee USB reception](adsbee.md), the [upload destination picker](uploads.md), GPS and automatic recovery. [Controlled channel assignments](channel-priority.md) respect capability and selected-band limits; internal Wi-Fi continues scanning independently. Saved settings and Monitor selection are preserved. See the [changelog](../../CHANGELOG.md) for behavior and physical acceptance limits.
+This guide covers Quartermaster 1.5.19 on the M5Stack CardputerZero and the shared application features. The update supports [six shared USB Wi-Fi seats and waiting spares](wifi-adapters.md#three-or-more-adapters), keeps capacity waits separate from radio failures, and confirms [top-connector USB switching](top-connector.md#choices-and-status) before remembering success. Auto adapters can continue ordinary scanning while waiting when safe fallback is available; selected-band adapters retain their restrictions. It retains remembered [Scout/LoRa switching](switch-cap.md), confirmed [in-app updates](install.md), [FM/AM receiver selection](listen-receivers.md), [ADSBee USB reception](adsbee.md), the [upload destination picker](uploads.md), GPS and automatic recovery. [Controlled channel assignments](channel-priority.md) respect capability and selected-band limits; internal Wi-Fi continues scanning independently. Saved settings and Monitor selection are preserved. See the [changelog](../../CHANGELOG.md) for behavior and physical acceptance limits.
 
 The visible [Top connector](top-connector.md) page separates connector routing from Scout connection checks. [Performance guidance](performance.md) explains memory bounds, storage-pressure reporting and grouped-alert overflow. Experimental receivers and DIY images retain their separate physical acceptance requirements.
 
 Saved preferences, including Monitor On/Off, are preserved; Auto and Monitor Off remain the defaults for a new installation. Long-drive hardware acceptance is still required. Interface translations and the native HackRF receiver retain their separate acceptance limits. The [HackRF host-tools guide](hackrf-host-tools.md) covers One and Pro setup. The [Scout GPIO guide](../Scout-GPIO-Flow.md) covers the existing FLOW2 path. The separate [Pingequa Companion path](../Scout-Companion.md) includes Python SYNC-2W v4 support and source for an explicitly built, verified native worker; migration remains experimental and explicit.
 
 Its screenshots use rendered sample data. The installation pages link to the platform-specific downloads.
-CardputerZero and Waveshare DIY have separate packages and downloads. The DIY images remain marked
-**Pre-release** while physical image acceptance continues. Scout Cap support is experimental and specific to CardputerZero.
+CardputerZero and Waveshare DIY have separate packages and downloads. The 1.5.18 DIY release
+is marked **Pre-release** until it has been tried on a real Pi. Scout Cap support is experimental and specific to CardputerZero.
 
 The AppStore and the one command install stable CardputerZero builds. Store publication can take time after a GitHub release. Check **Settings > About** for your installed version and the [changelog](../../CHANGELOG.md) for its features. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
 
@@ -35,7 +35,7 @@ A few words used everywhere in this guide:
 - [Top connector](top-connector.md): USB board, GPIO accessories, Scout GPIO and C5 Serial on CardputerZero.
 - [Settings](settings.md): every setting, what it does and its default, and the four themes.
 - [Languages](languages.md): separate packs, regional Chinese variants, text rendering, English fallback and translation review.
-- [Wi-Fi adapters](wifi-adapters.md): which ones work, 6 GHz, "driver CD" adapters and firmware.
+- [Wi-Fi adapters](wifi-adapters.md): which ones work, 6 GHz, "driver CD" adapters, firmware, and six shared-channel seats with waiting spares.
 - [6 GHz availability on Linux](six-ghz.md): OS Wi-Fi country, enabled and disabled channels, driver limits and DIY setup.
 - [Power and USB hubs](power.md): how much power radios need, signs of trouble, Power guard.
 - [Valleytech top-port USB board](top-port-usb.md): wiring, the 10 µF capacitor and how Quartermaster enables the extra socket.
@@ -77,8 +77,8 @@ Both versions are Quartermaster, made from the same code. They run on different 
 | Device | The M5Stack CardputerZero, with its 320×170 screen and its keyboard | A Raspberry Pi Zero W or WH, Zero 2 W or WH, 3B, 3B+ or 4B, with a Waveshare 1.44inch LCD HAT (128×128) or a Waveshare 1.3inch LCD HAT (240×240) |
 | Controls | The keys of the Cardputer | The joystick and the buttons **K1**, **K2** and **K3** on the HAT, or a USB keyboard |
 | How to install | From the CardputerZero AppStore (share code **WARD**), or with the one command in [Install and update](install.md) | With a ready SD card image for your HAT, or with the Pi package. See [Install and update](install.md#on-a-diy-raspberry-pi). |
-| Package | `quartermaster`, downloaded as `quartermaster.deb` | `quartermaster-pi`, downloaded as `quartermaster-pi_1.5.17_all.deb` |
-| Releases on GitHub | Stable tags start with `v`. The newest stable build has GitHub's **Latest** badge. Previews are marked **Pre-release**. | Their tags start with `pi-v`, such as [pi-v1.5.17](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.17), and their names end in "for Raspberry Pi". They never have the **Latest** badge. |
+| Package | `quartermaster`, downloaded as `quartermaster.deb` | `quartermaster-pi`, downloaded as `quartermaster-pi_1.5.18_all.deb` |
+| Releases on GitHub | Stable tags start with `v`. The newest stable build has GitHub's **Latest** badge. Previews are marked **Pre-release**. | Their tags start with `pi-v`, such as [pi-v1.5.18](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.18), and their names end in "for Raspberry Pi". They never have the **Latest** badge. |
 | Cap LoRa-1262 (Meshtastic, MeshCore and LoRaWAN) and a Grove GPS | Yes | No |
 | The **About** screen says | "for the CardputerZero" | "Raspberry Pi DIY" |
 

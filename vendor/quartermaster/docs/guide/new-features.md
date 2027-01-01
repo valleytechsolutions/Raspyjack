@@ -2,11 +2,14 @@
 
 [Back to the guide](README.md)
 
-This page has short directions for what was added to Quartermaster in December 2026, versions 1.5.0 to 1.5.17. Each part says which device it is for and links to the page with the details. Your version is in **Settings > About**, the last line of **Settings**.
+This page has short directions for what was added to Quartermaster from December 2026 through January 2027, versions 1.5.0 to 1.5.19. Each part says which device it is for and links to the page with the details. Your version is in **Settings > About**, the last line of **Settings**.
 
 **On a DIY Pi**, the joystick moves and selects, **K2** goes back, and holding **K3** opens the actions that have a letter key on the CardputerZero. See [DIY controls](../diy.md#controls).
 
-- [Get 1.5.17](#get-1517)
+- [Get 1.5.19 on CardputerZero](#get-1519-on-cardputerzero)
+- [Use several USB Wi-Fi adapters](#use-several-usb-wi-fi-adapters)
+- [Check top-connector USB switching](#check-top-connector-usb-switching)
+- [See a long drive as one log](#see-a-long-drive-as-one-log)
 - [Update from inside the app](#update-from-inside-the-app)
 - [Change between the Scout and LoRa caps](#change-between-the-scout-and-lora-caps)
 - [Turn on 6 GHz on a DIY Pi](#turn-on-6-ghz-on-a-diy-pi)
@@ -22,23 +25,70 @@ This page has short directions for what was added to Quartermaster in December 2
 - [Change the language or turn the screen](#change-the-language-or-turn-the-screen)
 - [Get help from Diagnostics](#get-help-from-diagnostics)
 
-## Get 1.5.17
+## Get 1.5.19 on CardputerZero
 
-Versions before 1.5.17 can check for updates but cannot install them. Update once in the usual way. After that, use [Check for updates](#update-from-inside-the-app). An app update keeps your settings and logs.
+From 1.5.17, use [Check for updates](#update-from-inside-the-app). Older versions can check for updates but cannot install them, so update once as shown below. An app update keeps your settings and logs. A DIY Pi is offered a new version in the app only once its release is no longer marked **Pre-release** on GitHub.
 
 | Your device | What to do once |
 | --- | --- |
 | CardputerZero | Open the AppStore, find Quartermaster (share code **WARD**) and update it. On Gh0st OS, open Store, press **R** to refresh, then **7** to update. [All the ways to install](install.md) |
-| DIY Pi | Install the 1.5.17 Pi package over the old one, or write the new SD image. Writing an image erases the card, so copy your logs first. [DIY guide](../diy.md) |
+| DIY Pi | Install the 1.5.18 Pi package over the old one, or write the new SD image. Writing an image erases the card, so copy your logs first. [DIY guide](../diy.md) |
 | RaspyJack | Update RaspyJack, then open Quartermaster from its menu and accept the update. [RaspyJack steps](raspyjack.md) |
 
-Never install the DIY package on a CardputerZero, or the CardputerZero package on a Pi.
+**DIY downloads remain at 1.5.18.** The 1.5.19 CardputerZero update does not publish a new Pi package or image. Use the separate DIY download links above. Never install the DIY package on a CardputerZero, or the CardputerZero package on a Pi.
+
+## Use several USB Wi-Fi adapters
+
+**CardputerZero, from 1.5.19**
+
+Shared-channel scanning has up to six places for eligible USB Wi-Fi adapters. Extra eligible adapters wait
+as spares. This is a software limit, not a promise that a particular hub or supply can run six radios.
+
+1. Stop the wardrive before changing **Settings > Scanning > Radio assignments**. Leave an adapter on
+   **Auto** unless you need a supported band restriction.
+2. Start the wardrive and open **Hardware** to check each adapter's status. An adapter must complete an
+   initial qualifying scan before joining the shared plan. The built-in Wi-Fi keeps scanning independently
+   and remains available for internet access.
+3. If the radio helper is at capacity, an Auto adapter can continue ordinary scans when safe fallback is
+   available. An adapter with chosen bands keeps waiting instead of broadening its scan. Capacity waits
+   do not use up its radio-failure attempts.
+4. When a shared place becomes available and cleanup finishes, a spare can join. Frequencies available
+   only on that spare may be uncovered until then. Startup, handoff and fallback scans can overlap.
+
+Reconnecting an adapter requires a confirmed new attachment and another qualifying scan. Software tests
+cover these transitions; mixed-device USB stability and continuous GPS still need physical acceptance.
+[Adapter capacity, spares and limits](wifi-adapters.md#three-or-more-adapters)
+
+## Check top-connector USB switching
+
+**CardputerZero, from 1.5.19**
+
+Open **Settings > Top connector** to see the saved choice and observed route. A USB switch is remembered as
+successful only after the controls confirm it. Switching makes up to three attempts in total,
+at least five seconds apart, while keeping existing cap ownership and power protections.
+
+Software confirmation does not prove the physical connection works. Check USB devices and GPS after a
+hardware change, and follow the existing shutdown and power-off procedure when exchanging accessories.
+[Top connector choices, checks and hardware changes](top-connector.md)
+
+## See a long drive as one log
+
+**CardputerZero, DIY Pi and RaspyJack, from 1.5.18**
+
+A long drive is still saved as several files of up to 8 MB, because the upload sites limit file size. **Logs** now shows them as one entry.
+
+1. Stop and save the drive.
+2. Open **Logs** and choose the drive. Its report covers every part.
+3. **Upload** sends every part, and the entry shows how many each site has.
+4. **Delete** removes every part of that drive, after you confirm.
+
+Parts left by a crash, without a performance report, stay separate entries. [How logs are saved](files.md)
 
 ## Update from inside the app
 
 **CardputerZero, DIY Pi and RaspyJack, from 1.5.17**
 
-1. Stop and save any wardrive. Connect the device to Wi-Fi and to power.
+1. Stop and save any wardrive. Connect the device to power. If it is not on your home Wi-Fi yet, open **Settings > Home Wi-Fi**, choose your network and enter its password.
 2. Open **Settings > Check for updates**.
 3. If a newer version is ready, press **OK**, then choose **Install**.
 4. Wait. It can take a few minutes, and a DIY screen can stay dark until the app reopens. Do not switch the device off.
