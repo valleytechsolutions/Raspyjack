@@ -1,18 +1,18 @@
 # Quartermaster source and rebuild instructions
 
-RaspyJack builds Debian package version 1.5.20 for CardputerZero and Raspberry Pi from the exact pinned CardputerZero source below. All 771 imported upstream files retain their Git blobs and file modes. Integration-owned provenance, credits, notices and Git attributes are listed separately in this directory. The Pi package uses the same source. Official standalone DIY package and image downloads remain at 1.5.18.
+RaspyJack builds Debian package version 1.5.21 for CardputerZero and Raspberry Pi from the exact pinned CardputerZero source below. All 789 imported upstream files retain their Git blobs and file modes. Integration-owned provenance, credits, notices and Git attributes are listed separately in this directory. The Pi package uses the same source. Official standalone DIY package and image downloads remain at 1.5.18.
 
-RaspyJack keeps an installed 1.5.20 or newer package. It offers an update for older versions, including 1.5.19 and prereleases of 1.5.20. Declining opens the installed version if its display integration is compatible. Both Waveshare profiles require the installed Pi package's display bridge. A failed preflight leaves RaspyJack's LCD and buttons owned by the parent and reports the repair needed.
+RaspyJack keeps an installed 1.5.21 or newer package. It offers an update for older versions, including 1.5.20 and prereleases of 1.5.21. Declining opens the installed version if its display integration is compatible. Both Waveshare profiles require the installed Pi package's display bridge. A failed preflight leaves RaspyJack's LCD and buttons owned by the parent and reports the repair needed.
 
 | Source | Commit |
 | --- | --- |
-| Quartermaster 1.5.20, CardputerZero source tag | [2c266b9](https://github.com/valleytechsolutions/Quartermaster/tree/2c266b988d60246defea4c943e28745b340a5534) |
+| Quartermaster 1.5.21, CardputerZero source tag | [b1641a1](https://github.com/valleytechsolutions/Quartermaster/tree/b1641a1f9c07790a1ffc7caf333627a94f35d6c9) |
 
-Upstream source tree: `6f12630d29604de827cc4dda5fcfb2be83d1faac`.
+Upstream source tree: `625a83ed74724a4a45560c795d27a03b9bdcd31e`.
 
-The bundle includes the application, node firmware/source, package builder, packaging files, guides and sample screenshots. Existing wardrive, Recon, standalone Fox hunt, radios, uploads and saved settings remain available. [Official CardputerZero 1.5.20 release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.20) · [CardputerZero source tag](https://github.com/valleytechsolutions/Quartermaster/tree/v1.5.20) · [Existing official DIY 1.5.18 release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.18) · [Upstream changelog](https://github.com/valleytechsolutions/Quartermaster/blob/2c266b988d60246defea4c943e28745b340a5534/CHANGELOG.md)
+The bundle includes the application, node firmware/source, package builder, packaging files, guides and sample screenshots. Existing wardrive, Recon, standalone Fox hunt, radios, uploads and saved settings remain available. [Official CardputerZero 1.5.21 release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.21) · [CardputerZero source tag](https://github.com/valleytechsolutions/Quartermaster/tree/v1.5.21) · [Existing official DIY 1.5.18 release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.18) · [Upstream changelog](https://github.com/valleytechsolutions/Quartermaster/blob/b1641a1f9c07790a1ffc7caf333627a94f35d6c9/CHANGELOG.md)
 
-The [published CardputerZero package](https://github.com/valleytechsolutions/Quartermaster/releases/download/v1.5.20/quartermaster_1.5.20_all.deb) is 7,411,932 bytes. Its SHA-256 is `666a36c5ff71c956aab282536704dfb94dc28a22a2bae31fe4a8a41f1554ab86`. The [build receipt](https://github.com/valleytechsolutions/Quartermaster/releases/download/v1.5.20/quartermaster-build.json) records the same commit for the source and the release workflow. [Release build](https://github.com/valleytechsolutions/Quartermaster/actions/runs/53186251972) · [Published checksums](https://github.com/valleytechsolutions/Quartermaster/releases/download/v1.5.20/SHA256SUMS)
+The [published CardputerZero package](https://github.com/valleytechsolutions/Quartermaster/releases/download/v1.5.21/quartermaster_1.5.21_all.deb) is 7,564,220 bytes, with SHA-256 `1c65fb2bf71a3fc9f80b4374c7d0e5f3cd40e39bf5a02297f15bdab2742fa19d`. Its [build receipt](https://github.com/valleytechsolutions/Quartermaster/releases/download/v1.5.21/quartermaster-build.json) identifies the same source and workflow commit shown above. [Release build](https://github.com/valleytechsolutions/Quartermaster/actions/runs/53233089431) · [Published checksums](https://github.com/valleytechsolutions/Quartermaster/releases/download/v1.5.21/SHA256SUMS). The vendored build matches the official package across all 611 filesystem entries and four control entries, including bytes, types, permissions, ownership and links; archive compression, member order and timestamps are excluded.
 
 ## Build the packages
 
@@ -21,11 +21,11 @@ On Debian, run either command from the RaspyJack repository. Each prints its out
     bash scripts/install_quartermaster.sh --target pi --build-only /tmp/quartermaster-build
     bash scripts/install_quartermaster.sh --target cardputer --build-only /tmp/quartermaster-build
 
-The vendor snapshot contains the package sources and Scout compiled-profile/equivalence checks. Use the [full pinned upstream checkout](https://github.com/valleytechsolutions/Quartermaster/tree/2c266b988d60246defea4c943e28745b340a5534) for the complete Python test suite, browser flasher generator and other developer tools referenced by upstream guides; those are not all vendored here. Building the Pi target does not publish a new official Pi package or image.
+The vendor snapshot contains the package sources and Scout compiled-profile/equivalence checks. Use the [full pinned upstream checkout](https://github.com/valleytechsolutions/Quartermaster/tree/b1641a1f9c07790a1ffc7caf333627a94f35d6c9) for the complete Python test suite, browser flasher generator and other developer tools referenced by upstream guides; those are not all vendored here. Building the Pi target does not publish a new official Pi package or image.
 
 ## Platform scope and acceptance
 
-The launcher hands the screen and controls to the installed app and returns them to RaspyJack on exit. CardputerZero, the Waveshare 1.44inch HAT and Waveshare 1.3inch HAT retain separate platform handling. The documented Quartermaster 1.5.7 CardputerZero setup passed a Scout/GPS recording, save, return to RaspyJack and second-launch check. Physical acceptance for 1.5.20 remains open on CardputerZero and both Waveshare displays. [RaspyJack Scout integration and status](../../docs/scout-cap.md)
+The launcher hands the screen and controls to the installed app and returns them to RaspyJack on exit. CardputerZero, the Waveshare 1.44inch HAT and Waveshare 1.3inch HAT retain separate platform handling. The documented Quartermaster 1.5.7 CardputerZero setup passed a Scout/GPS recording, save, return to RaspyJack and second-launch check. Physical RaspyJack launch/return acceptance for 1.5.21 remains open on CardputerZero and both Waveshare displays. Standalone CardputerZero installation, boot and sustained-load results do not establish RaspyJack handoff acceptance. [RaspyJack Scout integration and status](../../docs/scout-cap.md)
 
 Scout Cap is CardputerZero-only. The separate GPIO image uses the seated top connector for C5 data while GPS retains its own UART. First installation or a firmware-family change requires explicit Scout selection and detached USB flashing; ordinary updates retain the detected family. Package installation does not run the opt-in persistent boot setup. The setup helper checks the supported kernel/overlays, preserves the original configuration and offers exact-owned rollback. Legacy factory PING/PONG checks remain an identification path. The separate approved Companion 0.4.1 / SYNC-2W v4 profile is described below. [Scout Cap](docs/Scout-Cap.md) · [GPIO installation and limits](docs/Scout-GPIO-Flow.md) · [Protocol reference](docs/Scout-GPIO-Protocol.md)
 
@@ -37,9 +37,27 @@ Optional full-channel USB monitoring retains its saved/default choices and does 
 
 The bundle includes the core language catalog and font notices. All non-English packs remain draft; software coverage and rendering checks do not replace fluent-speaker review or physical-display acceptance. [Language guide](docs/guide/languages.md) · [Language font provenance](quartermaster/assets/fonts/LANGUAGE-FONTS.md)
 
+
 ## Integration validation
 
-### Local 1.5.20 validation
+### Local 1.5.21 validation
+
+On each of Python 3.11/Pillow 9.4.0/NumPy 1.24.2 and Python 3.13/Pillow 11.1.0/NumPy 2.2.4, the focused launcher, installer, Waveshare, Scout-helper and input-return checks passed **90 tests and 260 subtests**, with no skips. The Waveshare checks against the extracted Pi 1.5.21 package also passed on both interpreters: **9 tests and 45 subtests** each, with no skips. Real Unix ownership and lock fixtures ran in isolated Linux containers; hardware and package-manager results were simulated.
+
+All **789 imported upstream files** match the release in Git content and mode, including the standalone phone-network helper. Protected credits, licenses, notices and attributes are unchanged. Both package targets were built from the vendored and standalone source under the same Python 3.13 environment, and their installed contents and metadata match:
+
+| Package | Filesystem entries | Control entries |
+| --- | ---: | ---: |
+| CardputerZero | 611 | 4 |
+| Raspberry Pi | 447 | 5 |
+
+The comparisons cover file bytes, types, permissions, ownership, links and control files; compression, member order and timestamps are excluded. These are local same-source validation builds. Official standalone DIY downloads remain at [Pi 1.5.18](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.18). [All six core CI jobs passed](https://github.com/valleytechsolutions/Quartermaster/actions/runs/53229514076) on the same source tree as this release.
+
+Standalone CardputerZero 1.5.21 installation, boot and one 603-second run with three ALFAs, SDR and GPS passed their checks; this does not validate RaspyJack screen/input handoff. Intentional physical unplug/replug, phone setup, Gh0st cap behavior and both Waveshare displays remain unverified. Fourth-adapter and six-peripheral testing is deferred. Steady controlled channel shares do not promise zero overlap during startup, handoffs, fallback or independent built-in scans, or a measured speed or reception gain.
+
+### Historical 1.5.20 validation
+
+These results refer to source `2c266b988d60246defea4c943e28745b340a5534`, not the current 1.5.21 snapshot.
 
 On Python 3.13 with Pillow 11.1.0 and NumPy 2.2.4, the launcher, installer, display, Scout helper and input-return checks passed **90 tests and 254 subtests**. The Waveshare checks against the extracted Pi package passed **9 tests and 45 subtests**. Neither run skipped any cases. These tests use simulated hardware and package transactions.
 

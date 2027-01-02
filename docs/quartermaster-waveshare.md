@@ -9,7 +9,7 @@ RaspyJack launches the full Quartermaster Pi app on both supported joystick disp
 
 This integration uses `quartermaster-pi`. CardputerZero uses the separate `quartermaster` package, framebuffer and keyboard handoff. Scout Cap is a CardputerZero accessory and is not enabled by these DIY changes.
 
-This checkout builds Pi package 1.5.20 locally from the pinned CardputerZero 1.5.20 source. Official standalone DIY package and image downloads remain at [Pi 1.5.18](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.18). Installing this bundle does not publish or reflash an official Pi image.
+This checkout builds Pi package 1.5.21 locally from the pinned CardputerZero 1.5.21 source. Official standalone DIY package and image downloads remain at [Pi 1.5.18](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.18). Installing this bundle does not publish or reflash an official Pi image.
 
 ## Install and open
 
